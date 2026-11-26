@@ -1588,3 +1588,19 @@ Evidence: Reports/rtl_open_halves_20261111; preparation, analysis, report and th
 ## 2026-11-25 GG close entry
 
 [GG entry at the green close](baseline/gg-close-entry/RESULTS.md) earned $32,026.80 less than the high breakout over 2016–September 2026. Pooled maximum daily-close drawdown also rose by $2,021.40. The native high-entry control reproduced the archived GG ledger.
+
+## 2026-11-26: RTL scale-in tests, every red, every green
+
+- Four native tests of a second RTL contract: a buy limit at the red high after a confirming close
+  ([results](baseline/rtl-retest-scale-in/RESULTS.md)), an add after a held retest
+  ([lost after costs](baseline/rtl-retest-scale-in/SUCCESSFUL_RETEST.md)), an add on a fresh red
+  breakout ([small](baseline/rtl-retest-scale-in/FRESH_SIGNAL.md)), and one independent contract per
+  red breakout ([every red](baseline/rtl-retest-scale-in/EVERY_RED.md)): +$12.1k net, DD $5.8k to $8.4k
+  in 2020-Sep 2026.
+- [Every green](baseline/rtl-retest-scale-in/EVERY_GREEN.md), the same rule for GG: $72.2k vs $39.3k
+  net, DD $5.3k to $16.2k, up to 8 contracts. Overlapping green breakouts stop out together.
+  Both streams in one account: $122.8k, DD $19.9k, up to 10 contracts. Native run and minute
+  replay match; all single-position GG fills are present.
+- Every red/green is the trade stream that several one-contract accounts take when each signal
+  goes to a free account. Holding it all in one account instead was compared in the
+  account-management project. No baseline change.

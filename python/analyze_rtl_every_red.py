@@ -13,7 +13,8 @@ from run_rtl_every_red import RUN, TAG
 from run_rtl_reclaim_add import baseline
 
 
-def replay(bars):
+def replay(bars, green=False):
+    """Every red (or, with green=True, every green) M30 breakout as an independent contract."""
     minute, m30 = minute_context(bars)
     slots = m30.index.to_numpy()
     first = minute.searchsorted(m30.first_min)
@@ -60,7 +61,7 @@ def replay(bars):
                 close_leg(signal,i,o[i],"t")
         if bar_min < 60:
             pending = None
-        elif c[i-1] < o[first[prev]]:
+        elif (c[i-1] > o[first[prev]]) if green else (c[i-1] < o[first[prev]]):
             pending = None
             if hi[prev] > o[i]:
                 pending = (slots[prev]*1800, minute[i], hi[prev], lo[prev])
@@ -89,6 +90,11 @@ def drawdown(trades):
 
 
 def main():
+    verify(RUN, TAG, baseline())
+
+
+def verify(RUN, TAG, b, green=False):
+    """Reconcile a native independent-contract run, replay it from minutes and compare with its one-position control."""
     check = json.loads((RUN/(TAG+".completed.json")).read_text())
     for path, digest in check["outputs"].items():
         assert sha(RUN/path) == digest
@@ -133,7 +139,7 @@ def main():
                                atol=.00001,rtol=0)
     assert abs(d.profit.sum()-stats.gross)<.00001
     t["net_cents"] = (100*t.gross).round().astype(int)-105
-    placed, expected = replay(e.load_minutes(CACHE))
+    placed, expected = replay(e.load_minutes(CACHE), green)
     assert placed==stats.placed
     expected = expected.set_index("signal").sort_index()
     np.testing.assert_array_equal(expected.index,t.index)
@@ -144,7 +150,6 @@ def main():
     t["submitted"] = pd.to_datetime(expected.submitted_min*60,unit="s")
     t["stop"] = expected.stop
     t["target"] = 2*t.entry-t.stop
-    b = baseline()
     b = b[b.submitted.lt("2026-10-01")].copy()
     # Submission minute is unique per strategy and ties each fill to its red signal.
     original = b.set_index(b.submitted.dt.floor("min"))
@@ -170,6 +175,7 @@ def main():
     summary = pd.DataFrame(rows)
     summary.to_csv(RUN/"comparison.csv",index=False)
     print(summary.to_string(index=False))
+    return t, summary
 
 
 if __name__ == "__main__":
