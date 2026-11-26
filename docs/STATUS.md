@@ -1,5 +1,7 @@
 # Project status
 
+[One retest add to the RTL breakout](baseline/rtl-retest-scale-in/RESULTS.md) (2026-11-26, native MT5). In 2020–September 2026, 2,395 second-contract fills added $7,135.75 net. Maximum closed-trade drawdown rose from $5,781.15 to $7,436.15. Net profit per dollar of drawdown improved in 2016–19 and declined in the recent period.
+
 [RTL buy limit after a confirmed breakout](baseline/rtl-confirmed-retest/RESULTS.md) (2026-11-26, native MT5). From 2020 through September 2026, the separate confirmation candle and retest reduced trades from 10,501 to 2,957, net from $38,400 to $11,063, and maximum closed-trade drawdown from $5,781 to $2,716. An extra tick through the buy limit reduced retest net to $9,256.
 
 [GG entry at the green close](baseline/gg-close-entry/RESULTS.md) (2026-11-25, native MT5). From 2016 through September 2026, buying on the first quote after a green M30 close reduced net profit from $42,951 to $10,924 and raised maximum daily-close drawdown from $4,882 to $6,903.

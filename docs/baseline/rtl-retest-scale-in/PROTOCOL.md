@@ -1,0 +1,7 @@
+# One retest add to the RTL breakout
+
+Enter the usual single-contract RTL buy stop at the signal red high. Treat the M30 bar containing the fill as the breakout bar. The very next scheduled M30 bar must close strictly above the original signal high and below the original 1R target. If the original position is still open, place one buy limit at the signal high on the next opening quote. Require contiguous M30 slots in the same session and an ask above the limit when submitted. Give all normal exits priority. A close at or above 1R on either candle exits at the next opening bid.
+
+While the original trade is open, its signal stays fixed. The limit lasts until it fills, the original trade exits, or the session closes. Once filled, both contracts use the signal red low as their stop and the original 1R close target. The position size is capped at two. If MT5 processes the stop and fills the add on the same synthetic quote, flatten any resulting replacement position immediately and include its actual P&L and cost.
+
+Use the archived unfiltered one-contract M30 RTL control, continuous NQ, one MNQ equivalent per leg, $2 per point and $1.05 per completed contract. Reconcile the entire original leg and its exit schedule against the control. Compare incremental add profit, combined after-cost profit, closed-trade drawdown and profit factor across the established three periods through September 2026. A second native run vetoes the add if the confirmation candle's high touched 1R even though its close stayed below. Both runs retain RTL's close-based exit.
