@@ -120,7 +120,7 @@ def parse_report(path, symbol, entry_type='buy stop'):
             cells = [html.unescape(TAG.sub('', text)).strip() for text in CELL.findall(line)]
             if not cells or not STAMP.match(cells[0]):
                 continue
-            if section == 'orders' and len(cells) == 11 and cells[3] in ('buy stop', 'buy'):
+            if section == 'orders' and len(cells) == 11 and cells[3] in ('buy stop', 'buy', 'buy limit'):
                 assert cells[2] == symbol and cells[3] == entry_type, cells
                 ticket = int(cells[1])
                 assert ticket not in orders
