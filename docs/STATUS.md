@@ -1,5 +1,7 @@
 # Project status
 
+[RTL add after a successful retest](baseline/rtl-retest-scale-in/SUCCESSFUL_RETEST.md) (2026-11-26, native MT5). The second contract lost money after costs in all three periods. From 2020 through September 2026, 943 adds reduced net by $622.15 and maximum closed-position drawdown by $47.20. The add's own stop closed 696 trades.
+
 [One retest add to the RTL breakout](baseline/rtl-retest-scale-in/RESULTS.md) (2026-11-26, native MT5). In 2020–September 2026, 2,395 second-contract fills added $7,135.75 net. Maximum closed-trade drawdown rose from $5,781.15 to $7,436.15. Net profit per dollar of drawdown improved in 2016–19 and declined in the recent period.
 
 [RTL buy limit after a confirmed breakout](baseline/rtl-confirmed-retest/RESULTS.md) (2026-11-26, native MT5). From 2020 through September 2026, the separate confirmation candle and retest reduced trades from 10,501 to 2,957, net from $38,400 to $11,063, and maximum closed-trade drawdown from $5,781 to $2,716. An extra tick through the buy limit reduced retest net to $9,256.
