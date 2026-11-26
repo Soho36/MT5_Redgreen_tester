@@ -1,0 +1,7 @@
+# Short at a green candle high during a falling M30 regression
+
+Fixed November 25, 2026, before the replays. On a completed green M30 candle (close strictly above open), use the ordinary least-squares slope over seven completed M30 closes including that candle, in chronological order across sessions. User selected a strict negative slope. Zero, positive and unavailable block a new order.
+
+While flat, sell limit at the high, stop at high + (high − low), resting take profit at the low (planned 1:1). Use zero entry offset. Skip a limit already at or below the bid when submitting. Use the existing sell-limit order lifetime: a new green signal cancels/replaces a pending order, including when that signal is blocked. Red and doji bars leave the existing order working. Slope gates submission, positions keep their original exits. Existing entry windows, 23:30 flatten with early closes and fallback, one position at a time.
+
+Run two native MT5 M1-OHLC replays on the continuous NQ M30 research symbol with one MNQ-equivalent ($2/point, $1.05 round turn). Compare identical green-high short setups, with and without the slope condition. Measure after-cost net P&L, win rate, profit factor and after-cost closed-trade drawdown in 2010–15, 2016–19, 2020–September 2026 and pooled. Exclude partial October. Check geometry, source signals, slopes and fills against separate history. No length/threshold search.

@@ -60,7 +60,7 @@ def tag(arm):
 # ---------------------------------------------------------------- simulator
 
 def simulate_fade(bars, cutoffs=None, last_date=None, rr=1.0, resting_tp=False, tp_spread=0.0, at_market=False,
-                  through=0.0, allowed=None):
+                  through=0.0, allowed=None, *, green_signal=False, same_session_gate=True):
     """The EA on M30 from 1-minute bars: sell limit at the last red candle's high while flat,
     stop one candle range above, RTL's order lifetime, windows and flatten.
     resting_tp False: buy back at the next bar's first quote after a bar closes at or below
@@ -73,6 +73,8 @@ def simulate_fade(bars, cutoffs=None, last_date=None, rr=1.0, resting_tp=False, 
     allowed: optional set of signal-bar slots (day * 48 + half hour). A red signal outside it,
     or one from an earlier session, cancels the resting order and places none (the VWAP EA's
     handling of a blocked signal).
+    green_signal selects a green candle in place of red. Set same_session_gate False
+    for continuous labels that also apply to the previous session's last bar.
     Returns (trades, orders not placed)."""
     cutoffs = cutoffs or {}
     date, day, minute = bars['date'], bars['day'], bars['minute']
@@ -139,9 +141,9 @@ def simulate_fade(bars, cutoffs=None, last_date=None, rr=1.0, resting_tp=False, 
             if bar_min < 60:
                 pend = None
                 continue
-            if bar1 is not None and bar1[3] < bar1[0]:
+            if bar1 is not None and (bar1[3] > bar1[0] if green_signal else bar1[3] < bar1[0]):
                 pend = None
-                if allowed is not None and (signal_slot not in allowed or signal_slot // 48 != day[i]):
+                if allowed is not None and (signal_slot not in allowed or (same_session_gate and signal_slot // 48 != day[i])):
                     continue
                 rng = bar1[1] - bar1[2]
                 if rng <= 0:
