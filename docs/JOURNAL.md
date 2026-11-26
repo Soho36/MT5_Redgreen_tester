@@ -1621,3 +1621,6 @@ Evidence: Reports/rtl_open_halves_20261111; preparation, analysis, report and th
 - First check with it: candle rankings do not carry over. The rank correlation of per-candle net between
   2016-19 and 2020-Sep 2026 is 0.09. Dropping the 13 candles that lost in 2016-19 would have cut
   2020-Sep 2026 net from $50.5k to $47.0k. Treat per-candle differences as noise unless they hold out of sample.
+- The candle equity page now also shows GG every green and RTL + GG in one account, each with its own 46
+  switches. The data script checks both runs against their verified summaries and the pair against
+  the one-account totals ($122,756.05, DD $19,941.85 in 2020-Sep 2026).
