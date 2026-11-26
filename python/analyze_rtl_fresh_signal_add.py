@@ -1,5 +1,6 @@
 """Reconcile the two-lot netting run and replay its add orders from minute prices."""
 import json
+import argparse
 
 import numpy as np
 import pandas as pd
@@ -9,11 +10,11 @@ from analyze_rtl_regression_slope import PERIODS, metrics
 from analyze_rtl_retest_scale_in import minute_context
 from prepare_rtl_cost_floor import sha
 from rtl_sell_limit_fade import CACHE
-from run_rtl_fresh_signal_add import RUN, TAG
+from run_rtl_fresh_signal_add import EVERY_RED_RUN, EVERY_RED_TAG, RUN, TAG
 from run_rtl_reclaim_add import baseline
 
 
-def replay(base, bars):
+def replay(base, bars, every_red=False):
     minutes, m30 = minute_context(bars)
     slots = m30.index.to_numpy()
     first = minutes.searchsorted(m30.first_min)
@@ -44,14 +45,15 @@ def replay(base, bars):
                 finished = True
                 break
             open_exit = minutes[i] == finish//60 and not parent.exit_comment.startswith("sl")
-            if open_exit or minutes[i]*60 >= finish:
+            if open_exit or minutes[i]*60 >= finish or o[i] <= parent.original_sl:
                 break
             p = first[b-1]
             if (added is None and slots[b-1]*1800 >= entry and slots[b-1]//48 == slots[b]//48
                     and c[i-1] < o[p] and 60 <= (slots[b]%48)*30 < m30.cutoff.iat[b]):
                 pending = None
                 hi, lo = highs[b-1], lows[b-1]
-                if lo>parent.fill_price and hi<target and hi-lo<=target-hi and hi>o[i]:
+                geometry_ok = lo>parent.fill_price and hi<target and hi-lo<=target-hi
+                if hi>o[i] and (every_red or geometry_ok):
                     pending = (hi, lo)
                     order_count += 1
             if pending is None and added is None:
@@ -92,13 +94,14 @@ def replay(base, bars):
     return order_count, pd.DataFrame(fills, columns=["parent","price","stop","entry_min","exit_min","exit_price"])
 
 
-def main():
+def main(every_red=False):
+    run, tag = (EVERY_RED_RUN, EVERY_RED_TAG) if every_red else (RUN, TAG)
     base = baseline()
-    record = json.loads((RUN / (TAG+".completed.json")).read_text())
+    record = json.loads((run / (tag+".completed.json")).read_text())
     for name, digest in record["outputs"].items():
-        assert sha(RUN / name) == digest
-    deals = pd.read_csv(RUN / (TAG+"_deals.tsv"), sep="\t", keep_default_na=False)
-    stats = pd.read_csv(RUN / (TAG+"_check.tsv"), sep="\t").iloc[0]
+        assert sha(run / name) == digest
+    deals = pd.read_csv(run / (tag+"_deals.tsv"), sep="\t", keep_default_na=False)
+    stats = pd.read_csv(run / (tag+"_check.tsv"), sep="\t").iloc[0]
     assert stats.errors==0 and stats.gross==deals.profit.sum()
     buys = deals.loc[deals.side.eq(0)]
     sells = deals.loc[deals.side.eq(1)]
@@ -124,7 +127,7 @@ def main():
     adds["exit_price"] = paired_out.price
     adds["exit_time"] = paired_out.time
     adds["parent"] = base.loc[adds.index,"ticket"]
-    count, expected = replay(base.reset_index(drop=True), e.load_minutes(CACHE))
+    count, expected = replay(base.reset_index(drop=True), e.load_minutes(CACHE), every_red=every_red)
     assert count == stats.placed, (count, stats.placed)
     for field, observed in (("parent",adds.parent), ("price",adds.price), ("entry_min",adds.time//60),
                             ("exit_min",adds.exit_time//60), ("exit_price",adds.exit_price)):
@@ -138,7 +141,7 @@ def main():
     total["net_cents"] += adds.net_cents.reindex(base.index,fill_value=0)
     np.testing.assert_allclose(deals.groupby("position", sort=False).profit.sum(),
                                base.trade_profit+adds.gross.reindex(base.index,fill_value=0), atol=.011, rtol=0)
-    adds.to_csv(RUN/"verified_adds.csv")
+    adds.to_csv(run/"verified_adds.csv")
     rows = []
     for period, (begin,end) in PERIODS.items():
         selected = base.submitted.ge(begin)&base.submitted.lt(end)
@@ -149,9 +152,11 @@ def main():
                          base_dd=base_metric["closed_dd"], combined_dd=combined["closed_dd"],
                          combined_pf=combined["profit_factor"]))
     result = pd.DataFrame(rows)
-    result.to_csv(RUN/"comparison.csv", index=False)
+    result.to_csv(run/"comparison.csv", index=False)
     print(result.to_string(index=False))
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--every-red", action="store_true")
+    main(parser.parse_args().every_red)

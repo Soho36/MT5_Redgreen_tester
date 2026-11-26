@@ -1,5 +1,6 @@
 // Native independent one-contract stops on one netting account.
 #include <Trade/Trade.mqh>
+input bool RequireFreshGeometry=true;
 CTrade freshTrade;
 ulong freshBuy, parentSell, freshSell;
 double freshLow, parentLow;
@@ -58,8 +59,8 @@ void CheckFreshSignal()
    RemoveFreshTicket(freshBuy);
    double high=prev[0].high, low=prev[0].low;
    double target=g_initialEntry+g_initialRisk;
-   if(low<=g_initialEntry || high>=target || high-low>target-high ||
-      high<=SymbolInfoDouble(_Symbol,SYMBOL_BID)) return;
+   if(high<=SymbolInfoDouble(_Symbol,SYMBOL_BID)) return;
+   if(RequireFreshGeometry && (low<=g_initialEntry || high>=target || high-low>target-high)) return;
    freshLow=low;
    parentLow=g_initialEntry-g_initialRisk;
    if(FreshOK(freshTrade.BuyStop(Lots,high,_Symbol,0,0,ORDER_TIME_GTC,0,"fresh_entry")))

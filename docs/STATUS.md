@@ -1,5 +1,7 @@
 # Project status
 
+[Every red breakout, separate RTL exits](baseline/rtl-retest-scale-in/EVERY_RED.md) (2026-11-26, native MT5). From 2020 through September 2026, taking one independently managed contract per breakout added 5,519 trades and $12,107.05 net. Maximum closed-trade drawdown rose from $5,781.15 to $8,375.80. Exposure peaked at five contracts.
+
 [Fresh RTL signal on the same account](baseline/rtl-retest-scale-in/FRESH_SIGNAL.md) (2026-11-26, native MT5). A fresh red breakout above the original entry added $741.05 net across 259 recent fills. Maximum closed-position drawdown rose from $5,781.15 to $6,152.50. Both contracts traded on one netting account with independent stops.
 
 [RTL add after a successful retest](baseline/rtl-retest-scale-in/SUCCESSFUL_RETEST.md) (2026-11-26, native MT5). The second contract lost money after costs in all three periods. From 2020 through September 2026, 943 adds reduced net by $622.15 and maximum closed-position drawdown by $47.20. The add's own stop closed 696 trades.
