@@ -1,0 +1,534 @@
+<title>RTL Candle Equity</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one working column. Controls, stats, a two-panel chart (equity over drawdown, shared time axis), then the 46 candle switches in session order. */
+:root {
+  --bg: #f9f9f7;
+  --surface: #fcfcfb;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11, 11, 11, 0.10);
+  --sel: #2a78d6;
+  --neg: #e34948;
+  --wash: rgba(42, 120, 214, 0.08);
+  --off: #f0efec;
+  --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.10);
+    --sel: #3987e5; --neg: #e66767; --wash: rgba(57, 135, 229, 0.14); --off: #232322;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d0d0d; --surface: #1a1a19; --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781;
+  --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.10);
+  --sel: #3987e5; --neg: #e66767; --wash: rgba(57, 135, 229, 0.14); --off: #232322;
+  color-scheme: dark;
+}
+body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 14px; line-height: 1.45; }
+.wrap {
+  max-width: 1180px; margin: 0 auto;
+  padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 20px;
+}
+header { display: flex; flex-direction: column; gap: 4px; }
+h1 { font-size: 1.6rem; font-weight: 600; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+.sub { color: var(--ink-2); margin: 0; max-width: 70ch; }
+h2 { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); margin: 0; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 2px; flex-wrap: wrap; }
+.seg button, .act button {
+  font: inherit; font-size: 0.86rem; color: var(--ink-2); background: none; border: 0;
+  padding: 6px 12px; border-radius: 6px; cursor: pointer;
+}
+.seg button[aria-checked="true"] { background: var(--ink); color: var(--surface); font-weight: 500; }
+.seg button:hover:not([aria-checked="true"]), .act button:hover { background: var(--wash); color: var(--ink); }
+.act { display: inline-flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.act button { border: 1px solid var(--border); background: var(--surface); }
+.act .count { color: var(--muted); font-size: 0.86rem; margin-left: 6px; font-variant-numeric: tabular-nums; }
+button:focus-visible { outline: 2px solid var(--sel); outline-offset: 2px; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.stat { background: var(--surface); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stat dt { font-size: 0.78rem; color: var(--ink-2); }
+.stat dd { margin: 0; font-size: 1.35rem; font-weight: 500; letter-spacing: -0.01em; }
+.stat .ref { font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+figure { margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 14px 8px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 0.82rem; color: var(--ink-2); }
+.legend .title { color: var(--ink); font-weight: 500; margin-right: auto; }
+.key { display: inline-flex; align-items: center; gap: 6px; }
+.key i { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--sel); }
+.key i.ref { border-top: 1.5px solid var(--muted); }
+.plot { position: relative; width: 100%; }
+.plot canvas { position: absolute; left: 0; top: 0; display: block; }
+.plot canvas.over { cursor: crosshair; touch-action: pan-y; }
+.tip {
+  position: absolute; pointer-events: none; z-index: 2; min-width: 190px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12); padding: 8px 10px; font-size: 0.8rem;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.tip .date { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tip .row { display: grid; grid-template-columns: 16px 1fr auto; gap: 2px 8px; align-items: baseline; }
+.tip .row i { border-top: 2px solid var(--sel); width: 14px; align-self: center; }
+.tip .row i.ref { border-top: 1.5px solid var(--muted); }
+.tip .row b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.tip .row span.l { color: var(--ink-2); }
+.tip .row .ddv { grid-column: 2 / 4; color: var(--muted); font-variant-numeric: tabular-nums; }
+.empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; }
+
+.candles { display: flex; flex-direction: column; gap: 10px; }
+.candles .head { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
+.hint { color: var(--muted); font-size: 0.82rem; margin: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 6px; }
+.chip {
+  font: inherit; text-align: left; cursor: pointer; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: 7px 9px 8px; display: flex; flex-direction: column; gap: 4px; min-width: 0;
+  transition: background-color 0.12s, opacity 0.12s;
+}
+.chip:hover { background: var(--wash); }
+.chip .top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.chip .time { font-family: var(--mono); font-weight: 500; font-size: 0.92rem; }
+.chip .ny { font-size: 0.7rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chip .bar { position: relative; height: 6px; background: var(--off); border-radius: 3px; overflow: hidden; }
+.chip .bar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--axis); }
+.chip .bar i { position: absolute; top: 0; bottom: 0; }
+.chip .bar i.pos { background: var(--sel); border-radius: 0 3px 3px 0; }
+.chip .bar i.neg { background: var(--neg); border-radius: 3px 0 0 3px; }
+.chip .vals { display: flex; justify-content: space-between; gap: 6px; font-size: 0.74rem; font-variant-numeric: tabular-nums; }
+.chip .vals .net { font-weight: 500; }
+.chip .vals .n { color: var(--muted); }
+.chip[aria-pressed="false"] { background: var(--off); opacity: 0.55; }
+.chip[aria-pressed="false"] .time { text-decoration: line-through; text-decoration-color: var(--muted); }
+
+.notes { color: var(--ink-2); font-size: 0.84rem; display: flex; flex-direction: column; gap: 6px; max-width: 78ch; }
+.notes p { margin: 0; }
+.loading { color: var(--muted); }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .chip { transition: none; } }
+</style>
+
+<main class="wrap">
+  <header>
+    <h1>RTL every-red equity by candle</h1>
+    <p class="sub">Every red M30 candle's buy stop as its own one-contract trade, with its own stop at the candle low and 1R exit. Switch candles off to see what the rest made. Native MT5 run, 38,877 trades, net of $1.05 per contract.</p>
+  </header>
+
+  <div class="controls">
+    <div class="seg" role="radiogroup" aria-label="Period" id="periods"></div>
+    <div class="act">
+      <button type="button" id="all-on">All on</button>
+      <button type="button" id="all-off">All off</button>
+      <button type="button" id="invert">Invert</button>
+      <span class="count" id="count"></span>
+    </div>
+  </div>
+
+  <dl class="stats" id="stats">
+    <div class="stat"><dt>Net profit</dt><dd id="s-net">&ndash;</dd><dd class="ref" id="r-net"></dd></div>
+    <div class="stat"><dt>Max drawdown, closed trades</dt><dd id="s-dd">&ndash;</dd><dd class="ref" id="r-dd"></dd></div>
+    <div class="stat"><dt>Net per $1 of drawdown</dt><dd id="s-ratio">&ndash;</dd><dd class="ref" id="r-ratio"></dd></div>
+    <div class="stat"><dt>Profit factor</dt><dd id="s-pf">&ndash;</dd><dd class="ref" id="r-pf"></dd></div>
+    <div class="stat"><dt>Trades</dt><dd id="s-n">&ndash;</dd><dd class="ref" id="r-n"></dd></div>
+  </dl>
+
+  <figure>
+    <div class="legend">
+      <span class="title">Equity (top) and drawdown from peak (bottom)</span>
+      <span class="key"><i></i>Candles switched on</span>
+      <span class="key"><i class="ref"></i>All 46 candles</span>
+    </div>
+    <div class="plot" id="plot">
+      <canvas id="base" role="img" aria-label="Cumulative net profit and drawdown of the selected RTL candles compared with all candles"></canvas>
+      <canvas id="over" class="over" aria-hidden="true"></canvas>
+      <div class="tip" id="tip" hidden></div>
+      <div class="empty" id="empty" hidden>No candles switched on</div>
+      <div class="empty loading" id="loading">Loading 38,877 trades&hellip;</div>
+    </div>
+  </figure>
+
+  <section class="candles">
+    <div class="head">
+      <h2>Signal candles</h2>
+      <p class="hint">Click a candle to switch it off or on. Shift-click keeps only that candle. Bars and figures show each candle's net for the selected period.</p>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section class="notes">
+    <p>Each candle is labelled by its open time in chart time; New York time is 7 hours earlier and shown under it. A candle's trade is the buy stop at the high of that red candle, placed when it closes. The 23:30 candle's order is placed at the next session's open, and the 22:30 and 23:00 candles have little time left before the 23:30 flatten.</p>
+    <p>Switching a candle off removes its trades from this ledger. It does not re-run the strategy: if that candle were skipped live, the previous red candle's buy stop would stay working instead of being replaced, and some of those orders would fill.</p>
+    <p>Choosing candles by how their curves look fits the history. Pick on one period, then switch to another period to check; your switches stay as they are.</p>
+    <p>MNQ at $2 per point, $1.05 per contract round turn. Drawdown is measured on closed trades from the start of the period. Source: native MT5 run rtl_every_red_independent_20261126 (1-minute OHLC model), verified trade by trade against a minute replay.</p>
+  </section>
+</main>
+
+<script>
+(() => {
+  const SLOTS = 46;
+  const PERIODS = [
+    { id: "all", label: "Full history", from: null, to: null },
+    { id: "2010-15", label: "2010\u201315", from: [2010, 0, 1], to: [2016, 0, 1] },
+    { id: "2016-19", label: "2016\u201319", from: [2016, 0, 1], to: [2020, 0, 1] },
+    { id: "2020-26", label: "2020 \u2013 Sep 2026", from: [2020, 0, 1], to: [2026, 9, 1] },
+  ];
+  const KEY = "rtl-candle-equity-v1";
+  const $ = (id) => document.getElementById(id);
+  const pad = (n) => String(n).padStart(2, "0");
+  const slotTime = (s) => { const m = 60 + 30 * s; return pad(Math.floor(m / 60)) + ":" + pad(m % 60); };
+  const slotNY = (s) => { const m = (60 + 30 * s - 420 + 1440) % 1440; return pad(Math.floor(m / 60)) + ":" + pad(m % 60) + " NY"; };
+  const MINUS = "\u2212";
+  const money = (cents) => (cents < 0 ? MINUS : "") + "$" + Math.round(Math.abs(cents) / 100).toLocaleString("en-US");
+  const signed = (cents) => (cents > 0 ? "+" : "") + money(cents);
+  const short = (cents) => {
+    const d = Math.abs(cents) / 100, s = cents < 0 ? MINUS : cents > 0 ? "+" : "";
+    return s + "$" + (d >= 10000 ? Math.round(d / 1000) + "k" : d >= 1000 ? (d / 1000).toFixed(1) + "k" : Math.round(d));
+  };
+  const dateOf = (sec) => new Date(sec * 1000).toISOString().slice(0, 10);
+
+  let T, S, N, ranges;
+  let state = { period: "all", on: Array(SLOTS).fill(true) };
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (saved && Array.isArray(saved.on) && saved.on.length === SLOTS && PERIODS.some((p) => p.id === saved.period)) state = saved;
+  } catch (e) { /* storage unavailable */ }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ } };
+
+  function lowerBound(arr, v, lo = 0, hi = arr.length) {
+    while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < v) lo = m + 1; else hi = m; }
+    return lo;
+  }
+
+  // Equity is observed once per exit second, as in the research ledger: same-second exits share one balance.
+  function series(a, b, on) {
+    const x = [], eq = [];
+    let cum = 0, gain = 0, loss = 0, n = 0;
+    for (let i = a; i < b; i++) {
+      if (!on[S[i]]) continue;
+      const v = N[i];
+      cum += v; n++;
+      if (v > 0) gain += v; else loss -= v;
+      if (x.length && x[x.length - 1] === T[i]) eq[eq.length - 1] = cum;
+      else { x.push(T[i]); eq.push(cum); }
+    }
+    const dd = new Array(eq.length);
+    let peak = 0, maxdd = 0;
+    for (let k = 0; k < eq.length; k++) {
+      if (eq[k] > peak) peak = eq[k];
+      dd[k] = eq[k] - peak;
+      if (-dd[k] > maxdd) maxdd = -dd[k];
+    }
+    return { x, eq, dd, net: cum, maxdd, n, pf: loss ? gain / loss : null };
+  }
+
+  function perSlot(a, b) {
+    const n = new Array(SLOTS).fill(0), net = new Array(SLOTS).fill(0);
+    for (let i = a; i < b; i++) { n[S[i]]++; net[S[i]] += N[i]; }
+    return { n, net };
+  }
+
+  // ---------- controls ----------
+  const periodBox = $("periods");
+  PERIODS.forEach((p) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.setAttribute("role", "radio"); b.id = "period-" + p.id;
+    b.textContent = p.label; b.dataset.id = p.id;
+    b.addEventListener("click", () => { state.period = p.id; save(); update(true); });
+    periodBox.appendChild(b);
+  });
+  $("all-on").addEventListener("click", () => { state.on.fill(true); save(); update(false); });
+  $("all-off").addEventListener("click", () => { state.on.fill(false); save(); update(false); });
+  $("invert").addEventListener("click", () => { state.on = state.on.map((v) => !v); save(); update(false); });
+
+  const grid = $("grid");
+  const chips = [];
+  for (let s = 0; s < SLOTS; s++) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.id = "candle-" + s;
+    const top = document.createElement("span"); top.className = "top";
+    const time = document.createElement("span"); time.className = "time"; time.textContent = slotTime(s);
+    const ny = document.createElement("span"); ny.className = "ny"; ny.textContent = slotNY(s);
+    top.append(time, ny);
+    const bar = document.createElement("span"); bar.className = "bar";
+    const fill = document.createElement("i"); bar.appendChild(fill);
+    const vals = document.createElement("span"); vals.className = "vals";
+    const net = document.createElement("span"); net.className = "net";
+    const n = document.createElement("span"); n.className = "n";
+    vals.append(net, n);
+    b.append(top, bar, vals);
+    b.addEventListener("click", (ev) => {
+      if (ev.shiftKey) {
+        const only = state.on.every((v, i) => v === (i === s));
+        state.on = state.on.map((_, i) => only || i === s);
+      } else state.on[s] = !state.on[s];
+      save(); update(false);
+    });
+    grid.appendChild(b);
+    chips.push({ b, fill, net, n });
+  }
+
+  // ---------- chart ----------
+  const plot = $("plot"), base = $("base"), over = $("over"), tip = $("tip");
+  let geo = null, ref = null, sel = null;
+  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+  function sizeCanvas(c, w, h) {
+    const r = window.devicePixelRatio || 1;
+    c.width = Math.round(w * r); c.height = Math.round(h * r);
+    c.style.width = w + "px"; c.style.height = h + "px";
+    const ctx = c.getContext("2d"); ctx.setTransform(r, 0, 0, r, 0, 0);
+    return ctx;
+  }
+
+  function nice(lo, hi, count) {
+    if (hi - lo < 1) { hi = lo + 1; }
+    const raw = (hi - lo) / count, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+    const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+    const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step;
+    const ticks = [];
+    for (let v = a; v <= b + step / 2; v += step) ticks.push(Math.round(v / step) * step);
+    return { lo: a, hi: b, ticks, step };
+  }
+  const axisLabel = (cents, step) => {
+    const d = cents / 100, s = d < 0 ? MINUS : "";
+    if (cents === 0) return "$0";
+    if (step >= 100000) return s + "$" + (Math.abs(d) / 1000).toFixed(step % 100000 ? 1 : 0) + "k";
+    return s + "$" + Math.abs(d).toLocaleString("en-US");
+  };
+
+  // Draw a long series fast: per pixel column keep the first, lowest, highest and last value.
+  function trace(ctx, xs, ys, X, Y, area, y0) {
+    let col = null, first, lo, hi, last, started = false, firstPx = null, lastPx = null;
+    const flush = () => {
+      if (col === null) return;
+      if (!started) { ctx.moveTo(col, Y(first)); started = true; firstPx = col; } else ctx.lineTo(col, Y(first));
+      ctx.lineTo(col, Y(lo)); ctx.lineTo(col, Y(hi)); ctx.lineTo(col, Y(last));
+      lastPx = col;
+    };
+    ctx.beginPath();
+    for (let k = 0; k < xs.length; k++) {
+      const px = Math.round(X(xs[k]) * 2) / 2, v = ys[k];
+      if (px !== col) { flush(); col = px; first = lo = hi = last = v; }
+      else { if (v < lo) lo = v; if (v > hi) hi = v; last = v; }
+    }
+    flush();
+    if (area && started) { ctx.lineTo(lastPx, y0); ctx.lineTo(firstPx, y0); ctx.closePath(); }
+  }
+
+  function draw() {
+    if (!ref) return;
+    const W = Math.max(200, plot.clientWidth);
+    const H = W < 560 ? 420 : 520;
+    plot.style.height = H + "px";
+    const ctx = sizeCanvas(base, W, H);
+    sizeCanvas(over, W, H);
+    const M = { l: W < 560 ? 52 : 62, r: 10, t: 8, b: 24 }, gap = 30;
+    const inner = H - M.t - M.b - gap, eqH = Math.round(inner * 0.64), ddH = inner - eqH;
+    const eqTop = M.t, ddTop = M.t + eqH + gap, x0 = M.l, x1 = W - M.r;
+    const t0 = ref.x[0], t1 = ref.x[ref.x.length - 1];
+    const X = (t) => x0 + (t - t0) / (t1 - t0 || 1) * (x1 - x0);
+
+    let emin = Math.min(0, ...minmax(ref.eq)), emax = Math.max(0, ...minmax(ref.eq, true));
+    let dmin = Math.min(...minmax(ref.dd));
+    if (sel && sel.x.length) {
+      emin = Math.min(emin, ...minmax(sel.eq)); emax = Math.max(emax, ...minmax(sel.eq, true));
+      dmin = Math.min(dmin, ...minmax(sel.dd));
+    }
+    const ey = nice(emin, emax, H < 500 ? 4 : 5), dy = nice(dmin, 0, 2);
+    const EY = (v) => eqTop + (ey.hi - v) / (ey.hi - ey.lo) * eqH;
+    const DY = (v) => ddTop + (dy.hi - v) / (dy.hi - dy.lo) * ddH;
+    geo = { X, EY, DY, x0, x1, t0, t1, eqTop, eqH, ddTop, ddH, W, H };
+
+    const ink2 = css("--ink-2"), muted = css("--muted"), gridC = css("--grid"), axisC = css("--axis"), selC = css("--sel");
+    ctx.font = "11px " + css("--font");
+    ctx.textBaseline = "middle";
+
+    // horizontal grid and value labels
+    const hlines = (ticks, step, Yf) => {
+      ticks.forEach((v) => {
+        const y = Math.round(Yf(v)) + 0.5;
+        ctx.strokeStyle = v === 0 ? axisC : gridC; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+        ctx.fillStyle = muted; ctx.textAlign = "right";
+        ctx.fillText(axisLabel(v, step), x0 - 8, y);
+      });
+    };
+    hlines(ey.ticks, ey.step, EY);
+    hlines(dy.ticks, dy.step, DY);
+
+    // year ticks on the shared time axis
+    const y0 = new Date(t0 * 1000).getUTCFullYear(), y1 = new Date(t1 * 1000).getUTCFullYear();
+    const pxPerYear = (x1 - x0) / Math.max(0.5, (t1 - t0) / 31557600);
+    const every = [1, 2, 5, 10].find((k) => k * pxPerYear >= 44) || 10;
+    ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillStyle = muted;
+    for (let y = y0; y <= y1 + 1; y++) {
+      const t = Date.UTC(y, 0, 1) / 1000;
+      if (t < t0 || t > t1) continue;
+      const x = Math.round(X(t)) + 0.5;
+      ctx.strokeStyle = gridC; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, eqTop); ctx.lineTo(x, eqTop + eqH); ctx.moveTo(x, ddTop); ctx.lineTo(x, ddTop + ddH); ctx.stroke();
+      if (y % every === 0) ctx.fillText(String(y), x, ddTop + ddH + 7);
+    }
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.fillStyle = ink2;
+    ctx.font = "500 11px " + css("--font");
+    ctx.fillText("DRAWDOWN", x0, ddTop - 9);
+
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x0, 0, x1 - x0, H); ctx.clip();
+    ctx.lineJoin = "round";
+    // reference: all candles
+    ctx.strokeStyle = muted; ctx.lineWidth = 1.25;
+    trace(ctx, ref.x, ref.eq, X, EY); ctx.stroke();
+    trace(ctx, ref.x, ref.dd, X, DY); ctx.stroke();
+    // selection
+    if (sel && sel.x.length) {
+      const zero = DY(0);
+      trace(ctx, sel.x, sel.dd, X, DY, true, zero);
+      ctx.globalAlpha = 0.2; ctx.fillStyle = selC; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = selC; ctx.lineWidth = 1.5;
+      trace(ctx, sel.x, sel.dd, X, DY); ctx.stroke();
+      ctx.lineWidth = 2;
+      trace(ctx, sel.x, sel.eq, X, EY); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function minmax(arr, wantMax) {
+    let m = wantMax ? -Infinity : Infinity;
+    for (let i = 0; i < arr.length; i++) { const v = arr[i]; if (wantMax ? v > m : v < m) m = v; }
+    return [isFinite(m) ? m : 0];
+  }
+
+  // ---------- hover ----------
+  function valueAt(s, t) {
+    if (!s || !s.x.length) return null;
+    const k = lowerBound(s.x, t + 1) - 1;
+    return k < 0 ? { eq: 0, dd: 0 } : { eq: s.eq[k], dd: s.dd[k] };
+  }
+  function tipRow(cls, value, label, dd) {
+    const row = document.createElement("div"); row.className = "row";
+    const i = document.createElement("i"); if (cls) i.className = cls;
+    const l = document.createElement("span"); l.className = "l"; l.textContent = label;
+    const b = document.createElement("b"); b.textContent = money(value);
+    const d = document.createElement("span"); d.className = "ddv"; d.textContent = "Drawdown " + money(dd);
+    row.append(i, l, b, document.createElement("span"), d);
+    return row;
+  }
+  function hover(ev) {
+    if (!geo || !ref) return;
+    const r = over.getBoundingClientRect(), px = ev.clientX - r.left;
+    const ctx = over.getContext("2d");
+    ctx.clearRect(0, 0, geo.W, geo.H);
+    if (px < geo.x0 || px > geo.x1) { tip.hidden = true; return; }
+    const t = geo.t0 + (px - geo.x0) / (geo.x1 - geo.x0) * (geo.t1 - geo.t0);
+    let k = lowerBound(ref.x, t);
+    if (k >= ref.x.length) k = ref.x.length - 1;
+    if (k > 0 && Math.abs(ref.x[k - 1] - t) < Math.abs(ref.x[k] - t)) k--;
+    const ts = ref.x[k], x = Math.round(geo.X(ts)) + 0.5;
+    const rv = { eq: ref.eq[k], dd: ref.dd[k] }, sv = valueAt(sel, ts);
+    ctx.strokeStyle = css("--ink-2"); ctx.globalAlpha = 0.5; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, geo.eqTop); ctx.lineTo(x, geo.eqTop + geo.eqH);
+    ctx.moveTo(x, geo.ddTop); ctx.lineTo(x, geo.ddTop + geo.ddH); ctx.stroke(); ctx.globalAlpha = 1;
+    const dot = (y, color) => {
+      ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = css("--surface"); ctx.stroke();
+    };
+    dot(geo.EY(rv.eq), css("--muted")); dot(geo.DY(rv.dd), css("--muted"));
+    if (sv) { dot(geo.EY(sv.eq), css("--sel")); dot(geo.DY(sv.dd), css("--sel")); }
+    tip.replaceChildren();
+    const d = document.createElement("div"); d.className = "date"; d.textContent = dateOf(ts);
+    tip.appendChild(d);
+    if (sv) tip.appendChild(tipRow("", sv.eq, "Switched on", sv.dd));
+    tip.appendChild(tipRow("ref", rv.eq, "All 46", rv.dd));
+    tip.hidden = false;
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let left = x + 14; if (left + tw > geo.W) left = x - 14 - tw;
+    let top = (ev.clientY - r.top) - th / 2; top = Math.max(0, Math.min(geo.H - th, top));
+    tip.style.left = Math.max(0, left) + "px"; tip.style.top = top + "px";
+  }
+  over.addEventListener("pointermove", hover);
+  over.addEventListener("pointerdown", hover);
+  over.addEventListener("pointerleave", () => { tip.hidden = true; if (geo) over.getContext("2d").clearRect(0, 0, geo.W, geo.H); });
+
+  // ---------- update ----------
+  let slotStats = null;
+  function setStat(id, value) { $(id).textContent = value; }
+  function update(periodChanged) {
+    const [a, b] = ranges[state.period];
+    if (periodChanged || !ref) { ref = series(a, b, Array(SLOTS).fill(true)); slotStats = perSlot(a, b); }
+    sel = series(a, b, state.on);
+    periodBox.querySelectorAll("button").forEach((btn) => btn.setAttribute("aria-checked", String(btn.dataset.id === state.period)));
+    const onCount = state.on.filter(Boolean).length;
+    $("count").textContent = onCount + " of " + SLOTS + " candles on";
+
+    const ratio = (s) => (s.maxdd > 0 ? (s.net / s.maxdd).toFixed(2) : "\u2013");
+    const pf = (s) => (s.pf == null ? "\u2013" : s.pf.toFixed(3));
+    const has = sel.n > 0;
+    setStat("s-net", has ? money(sel.net) : "\u2013");
+    setStat("s-dd", has ? money(sel.maxdd) : "\u2013");
+    setStat("s-ratio", has ? ratio(sel) : "\u2013");
+    setStat("s-pf", has ? pf(sel) : "\u2013");
+    setStat("s-n", sel.n.toLocaleString("en-US"));
+    setStat("r-net", "All 46: " + money(ref.net));
+    setStat("r-dd", "All 46: " + money(ref.maxdd));
+    setStat("r-ratio", "All 46: " + ratio(ref));
+    setStat("r-pf", "All 46: " + pf(ref));
+    setStat("r-n", "All 46: " + ref.n.toLocaleString("en-US"));
+    $("empty").hidden = has;
+
+    const maxAbs = Math.max(1, ...slotStats.net.map(Math.abs));
+    chips.forEach((c, s) => {
+      const v = slotStats.net[s], w = Math.abs(v) / maxAbs * 50;
+      c.fill.className = v >= 0 ? "pos" : "neg";
+      c.fill.style.left = v >= 0 ? "50%" : (50 - w) + "%";
+      c.fill.style.width = w + "%";
+      c.net.textContent = short(v);
+      c.n.textContent = slotStats.n[s].toLocaleString("en-US");
+      c.b.setAttribute("aria-pressed", String(state.on[s]));
+      c.b.setAttribute("aria-label", slotTime(s) + " candle, " + slotStats.n[s] + " trades, net " + signed(v) + (state.on[s] ? ", on" : ", off"));
+    });
+    draw();
+  }
+
+  // ---------- load ----------
+  fetch("trades.json").then((r) => {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }).then((rows) => {
+    const n = rows.length;
+    T = new Float64Array(n); S = new Uint8Array(n); N = new Int32Array(n);
+    let t = 0;
+    for (let i = 0; i < n; i++) { t += rows[i][0]; T[i] = t; S[i] = rows[i][1]; N[i] = rows[i][2]; }
+    ranges = {};
+    PERIODS.forEach((p) => {
+      const a = p.from ? lowerBound(T, Date.UTC(...p.from) / 1000) : 0;
+      const b = p.to ? lowerBound(T, Date.UTC(...p.to) / 1000) : n;
+      ranges[p.id] = [a, b];
+    });
+    $("loading").hidden = true;
+    update(true);
+  }).catch((err) => {
+    $("loading").textContent = "The trade file did not load (" + err.message + "). Reload the page to try again.";
+  });
+
+  new ResizeObserver(() => draw()).observe(plot);
+  const redraw = () => requestAnimationFrame(draw);
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+  new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+})();
+</script>

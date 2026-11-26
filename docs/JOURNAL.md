@@ -1604,3 +1604,20 @@ Evidence: Reports/rtl_open_halves_20261111; preparation, analysis, report and th
 - Every red/green is the trade stream that several one-contract accounts take when each signal
   goes to a free account. Holding it all in one account instead was compared in the
   account-management project. No baseline change.
+
+## 2026-11-27: Why buy stops go unfilled, RTL equity by candle
+
+- Over the full history 44.4% of the 87,557 every-red buy stops filled and 74.6% of the 89,134
+  every-green ones. Red candles come in falling runs: 39.8% of red orders were replaced by the very
+  next red candle, 13.5% by a later one, and 2.4% expired at the flatten. Gaps cause no misses in the
+  tester. 379 red and 5,366 green signals placed no order because the next candle opened at or above
+  the high. All 46 half-hour candles (01:00 to 23:30 chart time) give signals; the first-hour rule
+  never fires because the data has no bars before 01:00. Added to
+  [every green](baseline/rtl-retest-scale-in/EVERY_GREEN.md).
+- [Candle equity page](baseline/rtl-retest-scale-in/candle_equity.html): every-red equity and closed-trade
+  drawdown with a switch per signal candle and four periods. `python/build_candle_equity_data.py`
+  writes its trade file to the every-red run folder and checks every period against the verified
+  summary. Switching a candle off drops its trades; it does not re-run the order replacement.
+- First check with it: candle rankings do not carry over. The rank correlation of per-candle net between
+  2016-19 and 2020-Sep 2026 is 0.09. Dropping the 13 candles that lost in 2016-19 would have cut
+  2020-Sep 2026 net from $50.5k to $47.0k. Treat per-candle differences as noise unless they hold out of sample.
