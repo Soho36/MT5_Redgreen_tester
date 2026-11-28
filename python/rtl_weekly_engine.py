@@ -111,7 +111,7 @@ def stamp_array(day, minute, k=0):
 # ---------------------------------------------------------------- M30 EA emulation
 
 def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', intrabar_rr=None, signal_stops=None,
-                    signal_skips=None, blocked_minutes=()):
+                    signal_skips=None, blocked_minutes=(), signal_entries=None, bar_minutes=30):
     """RR_r_MFE_buy-stop-entry_runband on M30, uncapped, all 01:00-23:30 windows, flatten fallback
     and early-close calendar, MT5 tester fills (pending and stop orders fill at their level).
     Optional intrabar_rr adds a resting TP alongside the unchanged close-confirmed exit.
@@ -123,14 +123,19 @@ def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', in
     pending order is cancelled and none is placed, as for its other filters.
     blocked_minutes holds bar-open minutes of the day outside the entry windows
     (960 and 990 for W1600W1700=false): pending orders are cancelled, none placed.
+    bar_minutes sets the chart period for signals, order updates and close-confirmed exits.
+    The default M30 slot keys above become day*96+quarter-hour slot for M15.
+    signal_entries optionally overrides the requested buy stop by completed signal slot.
     """
+    if bar_minutes not in (15, 30):
+        raise ValueError('Supported chart periods are 15 and 30 minutes')
     if intrabar_rr is not None and (not np.isfinite(intrabar_rr) or intrabar_rr <= 0):
         raise ValueError('intrabar_rr must be finite and positive, or None')
     cutoffs = cutoffs or {}
     date, day, minute = bars['date'], bars['day'], bars['minute']
     o, h, l, c = bars['o'], bars['h'], bars['l'], bars['c']
     n = len(o) if last_date is None else int(np.searchsorted(date, last_date, side='right'))
-    slot = day * 48 + minute // 30
+    slot = day * (1440 // bar_minutes) + minute // bar_minutes
     lf = low_first(o, c)
     trades, rejected = [], 0
     pend = pos = None
@@ -172,8 +177,8 @@ def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', in
                 pend = None
             if k or not new:
                 continue
-            # ---- OnTick at the first tick of a new M30 bar
-            bar_date, bar_min = date[i], (minute[i] // 30) * 30
+            # ---- OnTick at the first tick of a new chart bar
+            bar_date, bar_min = date[i], (minute[i] // bar_minutes) * bar_minutes
             if prev_date and bar_date != prev_date and last_flat != prev_date:
                 last_flat = prev_date
                 if pos is not None:
@@ -200,13 +205,16 @@ def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', in
                     continue
                 if bar1[1] - bar1[2] <= 0:
                     continue
-                if bar1[1] <= p:
+                entry = bar1[1] if signal_entries is None else signal_entries.get(signal_slot, bar1[1])
+                if not np.isfinite(entry) or not bar1[2] < entry <= bar1[1]:
+                    raise ValueError('Signal entry must be finite, above low and at/below high')
+                if entry <= p:
                     rejected += 1
                     continue
                 stop = bar1[2] if signal_stops is None else signal_stops.get(signal_slot, bar1[2])
-                if not np.isfinite(stop) or not bar1[2] <= stop < bar1[1]:
-                    raise ValueError('Signal stop must be finite, at/above low and below high')
-                pend = {'submitted': stamp(day[i], minute[i], 0), 'requested': bar1[1], 'sl': stop}
+                if not np.isfinite(stop) or not bar1[2] <= stop < entry:
+                    raise ValueError('Signal stop must be finite, at/above low and below entry')
+                pend = {'submitted': stamp(day[i], minute[i], 0), 'requested': entry, 'sl': stop}
     if pos is not None:
         close(n - 1, 3, c[n - 1], 'end_of_data')
     return pd.DataFrame(trades), rejected
