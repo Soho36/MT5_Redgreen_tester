@@ -12,7 +12,7 @@
 What we did, day by day, and what each step answered. Newest day last.
 For the current state of the strategy, see [STATUS.md](STATUS.md).
 
-## Where we are now (strategy line updated 2026-10-13, weekly and VWAP lines 2026-10-27, news-day line 2026-11-10, GG bad-day, 16-17, size-cap and original whipsaw lines 2026-11-11, whipsaw follow-up, overlays and review 2026-11-12, mirrored sell limit 2026-11-16, the rest 2026-10-01)
+## Where we are now (strategy line updated 2026-10-13, weekly and VWAP lines 2026-10-27, news-day line 2026-11-10, GG bad-day, 16-17, size-cap and original whipsaw lines 2026-11-11, whipsaw follow-up, overlays and review 2026-11-12, mirrored sell limit 2026-11-16, M15 line 2026-11-28, midpoint line 2026-12-09, the rest 2026-10-01)
 
 - **Strategy:** buy stop over the last red M30 candle, stop at its low, bar-close exit at ≥ 1R,
   no red-run cap (`MaxRedRun = 0` since 2026-10-13; it was 3), flatten at 23:30 with the fallback fix.
@@ -62,6 +62,13 @@ For the current state of the strategy, see [STATUS.md](STATUS.md).
 - **RTL mirrored (2026-11-16):** a sell limit at the red high with the stop one range above
   is the other side of RTL's entry and loses in every period, before costs too (2020-26:
   -$33k with RTL's exit mirrored, -$48k with a take profit at the low). Closed.
+- **M15 for big signals (2026-11-28):** trading an M30 signal over 100 points through its last M15
+  candle caps the worst loss near $200 but lowers full-history net by $7.6k (GG) to $9.9k (RTL).
+  A risk trade-off, not an edge.
+- **Midpoint entries and pullbacks (2026-12-08/09):** a buy limit at the signal midpoint after the
+  breakout earns far less than the breakout. A pullback to the midpoint makes a loss likely (about
+  3 in 4, as a fair coin would), but what is left of the trade is still worth a little: moving the
+  target closer or cutting there both cost money. Keep the original stop and target.
 - **Q1–Q5 answered (no filter).** **Next:** execution realism (live/demo fills and slippage)
   and the live sizing decision; new ideas go into the Inbox.
 
@@ -1624,3 +1631,46 @@ Evidence: Reports/rtl_open_halves_20261111; preparation, analysis, report and th
 - The candle equity page now also shows GG every green and RTL + GG in one account, each with its own 46
   switches. The data script checks both runs against their verified summaries and the pair against
   the one-account totals ($122,756.05, DD $19,941.85 in 2020-Sep 2026).
+
+## 2026-11-28: M15 for big M30 signals
+
+- After large November losses, tried trading an M30 signal over 100 points through its final M15
+  candle (complete, same colour, at most 100 points), otherwise cancelling it.
+  [Results](baseline/m30-m15-split/RESULTS.md).
+- The worst single loss drops to about $200, but net falls: full history RTL -$9.9k, GG -$7.6k;
+  2020-Sep 2026 -$7.4k and -$8.5k. Since 2020, trades from signals over 100 points earned $12.9k
+  (RTL) and $8.0k (GG) on the baseline, against $4.5k and -$3.5k with the split.
+- Other tries: an M15 entry with the M30 as fallback earned a little more than the baseline but can
+  still take the largest losses; all-M15 trading made $3.7k (RTL) and -$17.0k (GG); an M15 stop
+  alone lowers net. Skipping signals under 10 points brings 2010-16 near break-even (costs) and
+  changes little since 2020. No baseline change.
+
+## 2026-12-08: Midpoint entries after a high breakout
+
+- User's idea: after the breakout, wait for a pullback and buy at the signal candle's midpoint, stop
+  at its low. Three exits: a resting 1R target, the M30 close at 1R from the fill, and the
+  breakout's own target. [GG results](baseline/gg-midpoint-retest/RESULTS.md),
+  [close exits, RTL and the pullback table](baseline/gg-midpoint-retest/CLOSE_TARGETS.md).
+- Every version earns far less than the breakout in 2016-19 and 2020-26. 2016-Sep 2026: GG -$19.3k,
+  -$16.6k, +$6.8k; RTL (close exits) -$5.2k, +$0.7k; the breakouts +$43.0k and +$42.8k. The limit
+  fills on the two thirds of breakouts that come back and misses the third that run straight to
+  the target.
+- On identical fills, the breakout's own target beats 1R from the fill by $21.4k (GG) and $5.8k (RTL).
+- Side result: 78% of breakout trades that pull back to the midpoint lose after costs, against 56%
+  of all. The table's script was added on 2026-12-09: `python/report_breakout_pullbacks.py`.
+
+## 2026-12-09: What a pullback means, and moving the target after one
+
+- Review of the pullback table: it is what a fair coin gives with these distances. From the high,
+  2 in 3 reach the midpoint before the target (67% measured); from the midpoint, 3 in 4 then stop
+  (75%); from there the high comes first 52% of the time and the low 47%. A pullback tells how the
+  trade will probably end, not that what is left is bad. The rest of a pulled-back trade still
+  earned money before costs: GG +$21.1k, RTL +$13.2k in 2016-Sep 2026 (the midpoint entry with the
+  breakout's target). [Trade paths](baseline/trade-paths/RESULTS.md) found the same in October:
+  +0.05R from -0.5R.
+- User's idea: once at the midpoint, recompute the close target from there. Minute replay; the
+  unchanged arm matches both native ledgers trade for trade. 1:1 from the midpoint (back to the
+  high): GG $43.0k -> $21.3k, RTL $42.8k -> $34.3k, lower in every period with a higher drawdown.
+  2:1: $36.7k and $37.4k. A stop at the midpoint: $10.3k and $21.6k. The closer the target, the
+  higher the win rate and the lower the profit. Keep the original target.
+  [Results](baseline/gg-midpoint-retest/PULLBACK_TARGETS.md).
