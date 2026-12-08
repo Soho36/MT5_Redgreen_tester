@@ -48,6 +48,14 @@ For trades already entered at the breakout high, the denominator changes. The fi
 | GG | 17,201 | 55.8% | 11,589 | 77.8% | 74.4% | 52.0% | 46.7% | 1.3% |
 | RTL | 16,308 | 56.2% | 10,867 | 78.5% | 75.2% | 51.8% | 47.0% | 1.2% |
 
+To regenerate this table from the repository root, run:
+
+```powershell
+.\venv\Scripts\python.exe python/report_breakout_pullbacks.py
+```
+
+The script prints the Markdown table. It reads the original GG and RTL NQ tester reports in `Reports/ym_baselines_20261023` and the continuous NQ one-minute OHLCV file in `F:\DATABENTO\MNQ_16_YEARS`. It verifies all three input hashes, reconstructs the modeled quotes in time order, and counts the first bid to reach either boundary after a qualifying pullback. The original exit quote is included when checking the final boundary. [Pullback table script](../../../python/report_breakout_pullbacks.py)
+
 Revisiting the signal high brings the breakout entry back to breakeven before fees. The original target still requires a qualifying M30 close one signal-candle range above the high.
 
 ## Verification
