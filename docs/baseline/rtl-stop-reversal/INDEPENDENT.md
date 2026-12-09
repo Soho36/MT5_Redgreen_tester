@@ -36,3 +36,13 @@ Daily net P&L correlation was −0.174 over these 2,776 sessions. Each curve's d
 Run `python python/rtl_independent_reversals.py`. The replay matches all 25,833 native baseline trades on prices and entry/exit minutes. The reporting window ends September 30 and contains 25,832 original longs and 14,170 independent shorts, including 16,668 longs and 8,991 shorts since January 2016. All 11,010 shared short entries matched exit time, price and exit reason in the separately implemented [single-position experiment](RESULTS.md).
 
 The script writes both trade ledgers, `daily_equity.csv`, `summary.csv`, and the peak/trough/recovery tables `drawdowns_full.csv` and `drawdowns_2016_onward.csv` to `Reports/rtl_independent_reversals_20261209/`. The daily equity CSV uses the full-history starting balance. The 2016 chart and episode table reset the balance at the start of 2016.
+
+## Native MT5 short-only EA
+
+Select `CodexResearch\RTL_reversed_short` in the MT5 Strategy Tester. The reference run uses `MNQcontDTBNT20102026_2`, M30, **1 minute OHLC**, a netting account and `Lots=1.0`. Visual mode shows the virtual RTL state, each open short's close target, and native trade markers. A buy on the chart covers a short.
+
+The EA simulates the original RTL buy stop and long internally. Once the virtual long enters, the EA places a native sell stop at its signal low. A virtual long target or session exit cancels the unfilled sell stop. A filled reversal receives a separate buy stop at its own signal high. After an eligible M30 close, the EA covers that leg on the first quote of the next bar. The virtual parent continues following the original signals while any earlier shorts are open.
+
+All 14,170 native short entries matched the independent study on entry price and minute. All exits matched on price, minute and reason after repricing close-confirmed covers to the executable next ask and applying stop/session priority. The largest position was four contracts. At one MNQ and $1.05 per round trip, native net was −$448.50 for June 2010–September 2026, +$8,275.95 from January 2016, and +$12,422.30 from January 2020. A separate visual playback of June 10, 2010 reproduced all four shorts in the nonvisual run.
+
+[EA source](../../../mt5/experts/RTL_reversed_short.mq5) · [Native run](../../../python/run_rtl_reversed_short.py) · [Deal verifier](../../../python/verify_rtl_reversed_short.py)
