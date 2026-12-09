@@ -12,7 +12,7 @@
 What we did, day by day, and what each step answered. Newest day last.
 For the current state of the strategy, see [STATUS.md](STATUS.md).
 
-## Where we are now (strategy line updated 2026-10-13, weekly and VWAP lines 2026-10-27, news-day line 2026-11-10, GG bad-day, 16-17, size-cap and original whipsaw lines 2026-11-11, whipsaw follow-up, overlays and review 2026-11-12, mirrored sell limit 2026-11-16, M15 line 2026-11-28, midpoint line 2026-12-09, the rest 2026-10-01)
+## Where we are now (strategy line updated 2026-10-13, weekly and VWAP lines 2026-10-27, news-day line 2026-11-10, GG bad-day, 16-17, size-cap and original whipsaw lines 2026-11-11, whipsaw follow-up, overlays and review 2026-11-12, mirrored sell limit 2026-11-16, M15 line 2026-11-28, midpoint and stop-reversal lines 2026-12-09, the rest 2026-10-01)
 
 - **Strategy:** buy stop over the last red M30 candle, stop at its low, bar-close exit at ≥ 1R,
   no red-run cap (`MaxRedRun = 0` since 2026-10-13; it was 3), flatten at 23:30 with the fallback fix.
@@ -69,6 +69,11 @@ For the current state of the strategy, see [STATUS.md](STATUS.md).
   breakout earns far less than the breakout. A pullback to the midpoint makes a loss likely (about
   3 in 4, as a fair coin would), but what is left of the trade is still worth a little: moving the
   target closer or cutting there both cost money. Keep the original stop and target.
+- **Stop reversals (2026-12-09):** after an RTL stop, a separate account shorts the signal low; if
+  that short stops, a third account buys the high again. Per unit of risk the third long is RTL
+  again, and most of its recent dollars came in the last 12 months. Two or three accounts lower
+  drawdown per dollar of profit since 2016 (all from the short) but lose in more months, all
+  three lost together before 2016, and one tick of slippage reverses the comparison. No baseline change.
 - **Q1–Q5 answered (no filter).** **Next:** execution realism (live/demo fills and slippage)
   and the live sizing decision; new ideas go into the Inbox.
 
@@ -1674,3 +1679,24 @@ Evidence: Reports/rtl_open_halves_20261111; preparation, analysis, report and th
   2:1: $36.7k and $37.4k. A stop at the midpoint: $10.3k and $21.6k. The closer the target, the
   higher the win rate and the lower the profit. Keep the original target.
   [Results](baseline/gg-midpoint-retest/PULLBACK_TARGETS.md).
+
+## 2026-12-09 (later): Stop reversals, a third leg, and the combined curve
+
+- [Reversal in one account](baseline/rtl-stop-reversal/RESULTS.md): when the RTL long stops, sell
+  at the same price. It changes which longs trade; 2016-Sep 2026 net -$1.3k with the exact close
+  exit, +$2.1k with the next ask.
+- [Separate accounts](baseline/rtl-stop-reversal/INDEPENDENT.md): one short per stopped long, stop
+  at the signal high, 1R close exit. The MT5 EA `RTL_reversed_short` matches all 14,170 shorts.
+  Native net -$0.4k full history, +$8.3k since 2016, +$12.4k since 2020.
+- [Third leg](baseline/rtl-stop-reversal/THIRD_LEG.md): when that short stops, a long at the high
+  with the same stop and 1R close exit. +$13.0k full history, +$17.7k since 2020, losses before.
+- Review: per unit of risk the third long equals RTL (+0.065R vs +0.075R before costs since 2016).
+  Yearly differences are within chance (p = 0.45); $12.5k of its $17.7k since 2020 came in the last
+  12 months; in 2022-23 it lost $3.1k while RTL made $8.3k.
+- User sees the added legs as smoothing, not extra profit. Combined curve since 2016: drawdown in
+  months of average profit 17.4 (one account), 14.7 (two), 14.7 (three); the short does it. Losing
+  months 32% -> 48%, longest spell below a high 906 -> 1,577 days. In RTL's ten deepest declines
+  the added accounts gained $17.5k, all in three 2025-26 declines; the other seven cost $1.4k. The
+  three-account book's worst decline (2023, -$7.8k) came while RTL was flat. Before 2016 all three
+  lost together. One tick of slippage per stop fill: three-account DD $14.0k vs RTL $6.0k since 2016.
+  Script `python/rtl_third_leg_review.py`. No baseline change.
