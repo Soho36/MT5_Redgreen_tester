@@ -5,6 +5,7 @@
 #include "early_closes.mqh"
 
 input double Lots=1.0;           // Per reversal
+input double RiskReward=1.0;     // Short target (reward per unit of risk)
 input string RunTag="rtl_reversed_short";
 
 CTrade trade;
@@ -92,7 +93,7 @@ void ProcessFills(double bid)
       ArrayResize(legs,n+1);
       legs[n].entry=entryOrder;
       legs[n].coverStop=trade.ResultOrder();
-      legs[n].target=2*low-high;
+      legs[n].target=low-RiskReward*(high-low);
       legs[n].entryTick=ticks;
       if(n+1>peak) peak=n+1;
       entryOrder=0;
@@ -158,6 +159,11 @@ int OnInit()
    {
       Print("Select a netting Strategy Tester account and M30.");
       return INIT_FAILED;
+   }
+   if(!MathIsValidNumber(RiskReward) || RiskReward<=0)
+   {
+      Print("Short reward-to-risk must be greater than zero.");
+      return INIT_PARAMETERS_INCORRECT;
    }
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
    if(step<=0 || Lots<SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN) ||

@@ -111,7 +111,8 @@ def stamp_array(day, minute, k=0):
 # ---------------------------------------------------------------- M30 EA emulation
 
 def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', intrabar_rr=None, signal_stops=None,
-                    signal_skips=None, blocked_minutes=(), signal_entries=None, bar_minutes=30):
+                    signal_skips=None, blocked_minutes=(), signal_entries=None, bar_minutes=30,
+                    max_loss_points=None):
     """RR_r_MFE_buy-stop-entry_runband on M30, uncapped, all 01:00-23:30 windows, flatten fallback
     and early-close calendar, MT5 tester fills (pending and stop orders fill at their level).
     Optional intrabar_rr adds a resting TP alongside the unchanged close-confirmed exit.
@@ -126,7 +127,11 @@ def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', in
     bar_minutes sets the chart period for signals, order updates and close-confirmed exits.
     The default M30 slot keys above become day*96+quarter-hour slot for M15.
     signal_entries optionally overrides the requested buy stop by completed signal slot.
+    max_loss_points adds a protective stop measured from the fill. The original
+    signal stop still defines the close-confirmed and intrabar profit targets.
     """
+    if max_loss_points is not None and (not np.isfinite(max_loss_points) or max_loss_points <= 0):
+        raise ValueError('max_loss_points must be finite and positive, or None')
     if bar_minutes not in (15, 30):
         raise ValueError('Supported chart periods are 15 and 30 minutes')
     if intrabar_rr is not None and (not np.isfinite(intrabar_rr) or intrabar_rr <= 0):
@@ -142,6 +147,7 @@ def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', in
     last_flat = prev_date = 0
     bar1 = cur = None
     cur_slot = signal_slot = -1
+    protective_stop = None
 
     def close(i, k, price, why):
         nonlocal pos
@@ -161,11 +167,12 @@ def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', in
             if pos is None:
                 continue
             tp_untouched = intrabar_rr is None or h[i] < pos['fill'] + intrabar_rr * (pos['fill'] - pos['sl'])
-            if l[i] > pos['sl'] and tp_untouched:
+            if l[i] > protective_stop and tp_untouched:
                 continue
         for k, p in enumerate(path(o[i], h[i], l[i], c[i], lf[i])):
-            if pos is not None and p <= pos['sl']:
-                close(i, k, pos['sl'], 'sl')
+            if pos is not None and p <= protective_stop:
+                reason = 'mae_stop' if protective_stop > pos['sl'] else 'sl'
+                close(i, k, protective_stop, reason)
             # MT5 checks attached exits before triggering a pending entry. A newly
             # filled buy stop's TP becomes executable on the next generated quote.
             if pos is not None and intrabar_rr is not None:
@@ -174,6 +181,9 @@ def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', in
                     close(i, k, target, 'intrabar_tp')
             if pend is not None and p >= pend['requested']:
                 pos = {**pend, 'entry_time': stamp(day[i], minute[i], k), 'fill': pend['requested']}
+                protective_stop = pos['sl']
+                if max_loss_points is not None:
+                    protective_stop = max(protective_stop, pos['fill'] - max_loss_points)
                 pend = None
             if k or not new:
                 continue

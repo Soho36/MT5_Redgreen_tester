@@ -31,13 +31,13 @@ def session_exits(index, cutoffs):
     return events
 
 
-def long_exit(index, sessions, entry_time, high, low):
+def long_exit(index, sessions, entry_time, high, low, risk_reward=1.0):
     """Attached stop acts first, then session exit, then any previously confirmed close."""
     entry = epoch(entry_time)
     start = index.minute_epoch.searchsorted(entry - entry % 60)
     assert index.minute_epoch[start] == entry - entry % 60
     assert any(ts == entry and bid >= high for ts, bid in index.quotes(start, start + 1))
-    target = high + (high - low)
+    target = high + risk_reward * (high - low)
     first_bar = index.starts.searchsorted(start, side="right") - 1
     confirmed = False
     for j in range(first_bar, len(index.starts)):

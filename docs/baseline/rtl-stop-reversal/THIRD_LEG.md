@@ -122,6 +122,12 @@ A heterogeneity test finds these yearly R values consistent with one constant ed
 
 With one tick on each stop-order fill the third long's 2016–September 2026 net falls from $17,135.80 to $12,935.30. Stacking is rare: 386 of the 5,324 third longs since 2016 (7.3%) entered while another was open, and they earned $1,298.70.
 
+## MT5 Strategy Tester
+
+Select `CodexResearch\RTL_third_leg`, M30, a netting account and **1 minute OHLC** for the reference run. Under **Inputs**, `RiskReward` sets the third long's close target in units of its entry-to-stop distance. The default is 1.0. With a signal high of 110, low of 100 and `RiskReward=1.5`, the EA sells at the first bid of the bar after an eligible M30 close at or above 125. Both virtual legs use 1R. Visual mode lists waiting buy stops and open third-leg targets.
+
+The native MT5 runs at 1R and 1.5R both opened 8,615 longs from June 2010 through September 2026. Every entry matched the reference signal, timestamp and price. All exit prices, exit minutes and reasons matched the corresponding replay. Net after $1.05 per round trip was $13,000.25 at 1R and $11,164.25 at 1.5R. [EA source](../../../mt5/experts/RTL_third_leg.mq5) · [Native runner](../../../python/run_rtl_third_leg.py) · [Deal verifier](../../../python/verify_rtl_third_leg.py)
+
 ## Reproduction
 
 Run `python python/rtl_third_leg.py` with the existing independent long and native short ledgers and the reference minute data. The script checks the high, low and colour of the source M30 candle, matches each short entry to a stopped original, and checks for a quote at each native short-stop timestamp that reached the third entry price. Run `python python/test_rtl_third_leg.py` for quote-order and cutoff cases.

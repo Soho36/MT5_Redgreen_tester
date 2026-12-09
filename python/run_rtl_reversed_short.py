@@ -23,7 +23,7 @@ def main():
     tester = tester.replace("CodexBaselineResearch\\RTL_runband.ex5", "CodexResearch\\" + EXPERT + ".ex5")
     tester = tester.replace("ToDate=2026.10.23", "ToDate=2026.10.01").replace(spec["tag"] + ".htm", TAG + ".htm")
     assert EXPERT + ".ex5" in tester and "ToDate=2026.10.01" in tester and TAG + ".htm" in tester
-    config = tester + "[TesterInputs]\nLots=1.0\nRunTag=" + TAG + "\n[Experts]" + inputs.split("[Experts]")[1]
+    config = tester + "[TesterInputs]\nLots=1.0\nRiskReward=1.0\nRunTag=" + TAG + "\n[Experts]" + inputs.split("[Experts]")[1]
     (RUN / (TAG + ".ini")).write_text(config, encoding="utf-16")
     (RUN / "manifest.json").write_text(json.dumps({"jobs": [{"tag": TAG, "outputs": [TAG + "_deals.tsv"]}]}))
     run_native(RUN, EXPERT)
