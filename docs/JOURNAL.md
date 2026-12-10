@@ -1700,3 +1700,24 @@ Evidence: Reports/rtl_open_halves_20261111; preparation, analysis, report and th
   three-account book's worst decline (2023, -$7.8k) came while RTL was flat. Before 2016 all three
   lost together. One tick of slippage per stop fill: three-account DD $14.0k vs RTL $6.0k since 2016.
   Script `python/rtl_third_leg_review.py`. No baseline change.
+
+## 2026-12-10: Small close targets, GG vs RTL at RR 0.1
+
+- User ran GG at RR 1 and 0.1 and RTL at 0.1 in MT5 (`MNQcontDTBNT20261205`, 2020 to the end of
+  data) and asked why GG collapses at 0.1 while RTL holds up. The minute replay matches the native
+  GG ledgers trade for trade and all three reports exactly. The RTL 0.1 ledger had been
+  overwritten by the GG run (same file name), so the replay stands in for it.
+- The runs had `UseCandleRangeFilter=true, MaxCandleRange=20000`. On this symbol (point 0.01) that
+  is a 200-point cap, found when the replay had 79 extra GG trades. `simulate_m30_ea` got an optional
+  `candle_range` argument for it (off by default). The cap caught 2 M30 bars before 2020, 239 in
+  2025 and 404 in 2026 so far; since 2020 it costs RTL 1 $6.5k.
+- RR is a bar-close target, so 0.1 means "leave after the first M30 close in profit": two-thirds
+  of those exits come right after the fill bar, averaging +0.6R.
+- RTL's buy stop is two-thirds of a candle above the signal close and fills in a rally (median 16
+  minutes); by the fill bar's close RTL has 0.02-0.03R more than GG in both periods. GG fills in a
+  median 2 minutes and earns most of its edge afterwards, which the early exit gives up.
+- Since 2020 net: GG $0.9k at 0.1 vs $32.2k at 1; RTL $26.6k vs $29.7k with half the drawdown
+  ($3.6k vs $7.3k). In 2016-19 both lose at 0.1 after costs (RTL -$2.1k vs +$4.4k), because
+  candles were 10-12 points against 37-42 since 2020. RTL 0.1 beat RTL 1 in 4 of 7 years since
+  2020 and 0 of 4 before. User's idea of two RTL 0.1 contracts: $53.2k / $7.2k DD since 2020,
+  -$4.3k / $8.7k DD in 2016-19. [Results](baseline/small-targets/RESULTS.md). No baseline change.

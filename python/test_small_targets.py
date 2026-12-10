@@ -1,0 +1,53 @@
+"""The M30 replay's candle-range filter and a small close-confirmed target, on synthetic minutes."""
+import unittest
+
+import rtl_weekly_engine as e
+from test_rtl_weekly_engine import make
+
+CAP = (1, 20000)   # MinCandleRange=1, MaxCandleRange=20000 at point 0.01: 200 price points
+
+
+def run(rows, **kw):
+    return e.simulate_m30_ea(make({0: rows}), **kw)[0]
+
+
+# Completed red 01:00 candle: buy stop 1010, stop 1000, risk 10.
+SIGNAL = (60, 1008, 1010, 1000, 1002)
+
+
+class CandleRangeFilter(unittest.TestCase):
+    def test_wide_signal_places_no_order(self):
+        rows = [(60, 1200, 1250, 1000, 1010), (90, 1010, 1300, 1005, 1290)]
+        self.assertEqual(len(run(rows, candle_range=CAP)), 0)
+        self.assertEqual(run(rows).iloc[0].fill, 1250)
+
+    def test_wide_non_signal_bar_cancels_the_pending_order(self):
+        # The 01:30 bar is green and 215 points wide; it never reaches the buy stop.
+        rows = [SIGNAL, (90, 1002, 1005, 790, 1004), (120, 1004, 1015, 1003, 1014)]
+        self.assertEqual(len(run(rows, candle_range=CAP)), 0)
+        self.assertEqual(run(rows).iloc[0].fill, 1010)
+
+    def test_zero_range_bar_cancels_the_pending_order(self):
+        rows = [SIGNAL, (90, 1003, 1003, 1003, 1003), (120, 1003, 1015, 1003, 1014)]
+        self.assertEqual(len(run(rows, candle_range=CAP)), 0)
+        self.assertEqual(run(rows).iloc[0].fill, 1010)
+
+    def test_exactly_200_points_passes(self):
+        rows = [(60, 1200, 1200, 1000, 1010), (90, 1010, 1250, 1005, 1240)]
+        self.assertEqual(run(rows, candle_range=CAP).iloc[0].fill, 1200)
+
+
+class SmallCloseTarget(unittest.TestCase):
+    ROWS = [SIGNAL, (90, 1002, 1018, 1001, 1017), (120, 1016, 1016, 1016, 1016)]
+
+    def test_exit_is_the_next_quote_after_a_close_above_the_target(self):
+        t = run(self.ROWS, rr=0.1).iloc[0]
+        self.assertEqual((t.fill, t.exit_price, t.reason), (1010, 1016, 'target'))   # +0.6R, not +0.1R
+        self.assertEqual(str(t.exit_time), '2024-01-01 02:00:00')
+
+    def test_rr1_waits_for_a_close_at_one_r(self):
+        self.assertEqual(run(self.ROWS, rr=1.0).iloc[0].reason, 'end_of_data')
+
+
+if __name__ == '__main__':
+    unittest.main()

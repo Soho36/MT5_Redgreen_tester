@@ -112,7 +112,7 @@ def stamp_array(day, minute, k=0):
 
 def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', intrabar_rr=None, signal_stops=None,
                     signal_skips=None, blocked_minutes=(), signal_entries=None, bar_minutes=30,
-                    max_loss_points=None):
+                    max_loss_points=None, candle_range=None):
     """RR_r_MFE_buy-stop-entry_runband on M30, uncapped, all 01:00-23:30 windows, flatten fallback
     and early-close calendar, MT5 tester fills (pending and stop orders fill at their level).
     Optional intrabar_rr adds a resting TP alongside the unchanged close-confirmed exit.
@@ -129,6 +129,10 @@ def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', in
     signal_entries optionally overrides the requested buy stop by completed signal slot.
     max_loss_points adds a protective stop measured from the fill. The original
     signal stop still defines the close-confirmed and intrabar profit targets.
+    candle_range optionally applies the EA's UseCandleRangeFilter as (min, max) in
+    MT5 points of size 0.01: when the completed bar's range is outside it, any
+    pending order is cancelled and none is placed, signal or not. (1, 20000) is
+    MinCandleRange=1, MaxCandleRange=20000, a 200-point NQ cap on these symbols.
     """
     if max_loss_points is not None and (not np.isfinite(max_loss_points) or max_loss_points <= 0):
         raise ValueError('max_loss_points must be finite and positive, or None')
@@ -209,6 +213,11 @@ def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', in
             if bar_min < 60 or bar_min in blocked_minutes:
                 pend = None
                 continue
+            if candle_range is not None and bar1 is not None:
+                points = (bar1[1] - bar1[2]) / 0.01
+                if points > candle_range[1] or points < candle_range[0]:
+                    pend = None
+                    continue
             if bar1 is not None and is_signal(bar1[0], bar1[3], signal):
                 pend = None
                 if signal_skips is not None and signal_slot in signal_skips:
