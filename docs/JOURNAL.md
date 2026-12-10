@@ -1725,3 +1725,17 @@ Evidence: Reports/rtl_open_halves_20261111; preparation, analysis, report and th
 ## 2026-12-11 · RTL split exits and optional second leg
 
 Recorded the split-exit tests at the user's $0.51 per side per contract. In 2020–December 4, 2026, closing both contracts at 0.1R earned $54,099 with $7,066 maximum realized drawdown. Moving the runner to entry after a 0.1R partial earned $55,609 with $7,799 drawdown. The runner stopped under the breakeven rule after 5,123 of 7,240 partials. The EA's second-leg switch reproduced the one-contract control when off and the earlier native breakeven ledger when on. [Full comparison, earlier period and manual presets](baseline/small-targets/RTL_SPLIT_EXITS.md)
+
+## 2026-12-11: Small targets, RTL and GG at the same clock time after the fill
+
+- The 12-10 edge profile marks trades at M30 closes, but RTL fills later in its bar (a median 21
+  minutes left against 28 for GG), so RTL had been open for less time at each mark.
+  `python/small_targets_equal_time.py` marks every RR 1 trade 1 to 240 minutes after its fill.
+- Since 2020 RTL leads GG by about 0.02R from 15 to 60 minutes (session-resampled 95% interval
+  above zero up to 30 minutes, just touching zero at 60); GG catches up by 240 minutes. 2016-19
+  points the same way but is not conclusive on its own. The share in profit and the share stopped
+  are the same for both at every mark, so RTL's lead is in size, not in how often.
+- Prompted by the user's intuition that RTL, having already rallied from the signal low to the
+  high, should turn down sooner. It doesn't: the move carries on briefly, then slows. User's
+  summary: RTL's move is more finished at entry, GG's more started. No baseline change.
+  [Results](baseline/small-targets/RESULTS.md)

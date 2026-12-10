@@ -139,6 +139,29 @@ two-thirds of its final edge by then, and GG a third.
 | Filled in the first bar after the signal | 90% | 70% | 91% | 71% |
 | Minutes from order to fill (median) | 3 | 16 | 2 | 16 |
 
+RTL fills later in its bar than GG (a median 21 minutes before the bar closes, against 28), so at
+the fill-bar close an RTL trade has been open for less time. Marking every RR 1 trade at the same
+number of minutes after its fill (2026-12-11) gives the same picture. Mean R before costs; open
+trades count at that minute's close:
+
+| Minutes after the fill | 5 | 15 | 30 | 60 | 120 | 240 | Final |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| GG 2016–19 | +0.009 | +0.010 | +0.008 | +0.026 | +0.047 | +0.065 | +0.071 |
+| RTL 2016–19 | +0.014 | +0.017 | +0.028 | +0.043 | +0.062 | +0.070 | +0.081 |
+| GG 2020–26 | +0.012 | +0.016 | +0.021 | +0.030 | +0.045 | +0.060 | +0.064 |
+| RTL 2020–26 | +0.024 | +0.034 | +0.041 | +0.050 | +0.053 | +0.062 | +0.068 |
+
+Since 2020 RTL leads by 0.012R at 5 minutes and by about 0.02R from 15 to 60. With 95% intervals
+from resampling whole sessions, the lead is above zero up to 30 minutes (+0.020R, +0.001 to
++0.040) and only just includes zero at 60 (−0.001 to +0.042). In 2016–19 the gap points the same
+way at 30–120 minutes (+0.015 to +0.020R), but on fewer trades every interval includes zero. By
+240 minutes GG has caught up in both periods. At every mark the share of trades in profit is about
+the same for both, and so is the share already stopped (RTL's is, if anything, slightly higher).
+So RTL's lead is in how far ahead the average trade is, not in how many trades are ahead. An RR
+0.1 trade lasts about 40 minutes on average, inside the window where RTL leads. RTL does not turn
+down after its rally to the buy stop: the move carries on for a while and then slows. GG's gain
+comes later and lasts longer.
+
 ### RTL 0.1 against RTL 1, year by year
 
 Net $.
@@ -199,6 +222,8 @@ trades, so without it RTL 1 leads RTL 0.1 by $7,232 since 2020.
 - Drawdown is one number from one path. The lower drawdown at small targets has a structural
   reason (smaller swings per trade), but its size is not established.
 - The extra-trade result differs between periods and has no tested explanation.
+- Why RTL earns its edge early and GG late is not tested. "RTL enters at the end of a fast move,
+  GG near the start of a slower one" describes the timing; it is not a measured cause.
 
 ## Checks
 
@@ -225,3 +250,12 @@ It loads `F:\DATABENTO\MNQ_16_YEARS\NQ_extended_20261205`, checks the native led
 report figures, and writes trades per run, `summary.csv`, `decomposition_0.1_vs_1.0.csv`,
 `edge_profile_rr1.csv`, `fills.csv`, `yearly.csv`, `slippage.csv` and `candle_cap.csv` to
 `Reports/small_targets_20261210/`. [Script](../../../python/compare_small_targets.py)
+
+The same-clock-time check reads those trade files and the minute cache, and writes
+`equal_time.csv` to the same folder:
+
+```powershell
+.\venv\Scripts\python.exe python\small_targets_equal_time.py
+```
+
+[Script](../../../python/small_targets_equal_time.py)
