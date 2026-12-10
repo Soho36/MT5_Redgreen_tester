@@ -112,7 +112,7 @@ def stamp_array(day, minute, k=0):
 
 def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', intrabar_rr=None, signal_stops=None,
                     signal_skips=None, blocked_minutes=(), signal_entries=None, bar_minutes=30,
-                    max_loss_points=None, candle_range=None):
+                    max_loss_points=None, candle_range=None, breakeven_partial_rr=None):
     """RR_r_MFE_buy-stop-entry_runband on M30, uncapped, all 01:00-23:30 windows, flatten fallback
     and early-close calendar, MT5 tester fills (pending and stop orders fill at their level).
     Optional intrabar_rr adds a resting TP alongside the unchanged close-confirmed exit.
@@ -133,6 +133,9 @@ def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', in
     MT5 points of size 0.01: when the completed bar's range is outside it, any
     pending order is cancelled and none is placed, signal or not. (1, 20000) is
     MinCandleRange=1, MaxCandleRange=20000, a 200-point NQ cap on these symbols.
+    breakeven_partial_rr takes one of two equal contracts off on a qualifying
+    close, then moves the runner stop to entry. rr uses the original risk.
+    first_time and first_price are recorded only for separate partial exits.
     """
     if max_loss_points is not None and (not np.isfinite(max_loss_points) or max_loss_points <= 0):
         raise ValueError('max_loss_points must be finite and positive, or None')
@@ -140,6 +143,8 @@ def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', in
         raise ValueError('Supported chart periods are 15 and 30 minutes')
     if intrabar_rr is not None and (not np.isfinite(intrabar_rr) or intrabar_rr <= 0):
         raise ValueError('intrabar_rr must be finite and positive, or None')
+    if breakeven_partial_rr is not None and not 0 < breakeven_partial_rr < rr:
+        raise ValueError('breakeven_partial_rr must be positive and below the runner target')
     cutoffs = cutoffs or {}
     date, day, minute = bars['date'], bars['day'], bars['minute']
     o, h, l, c = bars['o'], bars['h'], bars['l'], bars['c']
@@ -176,6 +181,8 @@ def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', in
         for k, p in enumerate(path(o[i], h[i], l[i], c[i], lf[i])):
             if pos is not None and p <= protective_stop:
                 reason = 'mae_stop' if protective_stop > pos['sl'] else 'sl'
+                if 'first_price' in pos:
+                    reason = 'breakeven'
                 close(i, k, protective_stop, reason)
             # MT5 checks attached exits before triggering a pending entry. A newly
             # filled buy stop's TP becomes executable on the next generated quote.
@@ -207,8 +214,16 @@ def simulate_m30_ea(bars, rr=1.0, cutoffs=None, last_date=None, signal='red', in
                     pend = None
                 continue
             if pos is not None:
-                if bar1[3] >= pos['fill'] + rr * (pos['fill'] - pos['sl']):
+                risk = pos['fill'] - pos['sl']
+                if bar1[3] >= pos['fill'] + rr * risk:
                     close(i, k, p, 'target')
+                elif (breakeven_partial_rr is not None and 'first_price' not in pos
+                      and bar1[3] >= pos['fill'] + breakeven_partial_rr * risk):
+                    pos['first_time'] = stamp(day[i], minute[i], k)
+                    pos['first_price'] = p
+                    protective_stop = pos['fill']
+                    if p <= protective_stop:
+                        close(i, k, p, 'breakeven_at_partial')
                 continue
             if bar_min < 60 or bar_min in blocked_minutes:
                 pend = None

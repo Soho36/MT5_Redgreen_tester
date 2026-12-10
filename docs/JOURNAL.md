@@ -1721,3 +1721,7 @@ Evidence: Reports/rtl_open_halves_20261111; preparation, analysis, report and th
   candles were 10-12 points against 37-42 since 2020. RTL 0.1 beat RTL 1 in 4 of 7 years since
   2020 and 0 of 4 before. User's idea of two RTL 0.1 contracts: $53.2k / $7.2k DD since 2020,
   -$4.3k / $8.7k DD in 2016-19. [Results](baseline/small-targets/RESULTS.md). No baseline change.
+
+## 2026-12-11 · RTL split exits and optional second leg
+
+Recorded the split-exit tests at the user's $0.51 per side per contract. In 2020–December 4, 2026, closing both contracts at 0.1R earned $54,099 with $7,066 maximum realized drawdown. Moving the runner to entry after a 0.1R partial earned $55,609 with $7,799 drawdown. The runner stopped under the breakeven rule after 5,123 of 7,240 partials. The EA's second-leg switch reproduced the one-contract control when off and the earlier native breakeven ledger when on. [Full comparison, earlier period and manual presets](baseline/small-targets/RTL_SPLIT_EXITS.md)
