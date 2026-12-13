@@ -1,9 +1,11 @@
 EnableRTL=true||false||0||true||N
 RTLLots=1.0||1.0||0.100000||10.000000||N
 RTLExitR=0.1||0.1||0.010000||1.000000||N
+RTLBeTriggerR=0.0||0.0||0.010000||0.090000||N
 EnableGG=true||false||0||true||N
 GGLots=1.0||1.0||0.100000||10.000000||N
 GGExitR=1.0||1.0||0.100000||10.000000||N
+GGBeTriggerR=0.0||0.0||0.100000||0.900000||N
 MaxSignalPoints=200.0||200.0||20.000000||2000.000000||N
 FeePerSide=0.51||0.51||0.051000||5.100000||N
 ShowVisuals=true||false||0||true||N

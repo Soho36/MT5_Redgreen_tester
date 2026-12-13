@@ -40,10 +40,25 @@ position open. A qualifying M30 close leads to a sale at the next bar's first bi
 | `EnableRTL`, `EnableGG` | Both true | Switch either strategy off for an isolated control. At least one must remain enabled. |
 | `RTLLots`, `GGLots` | 1 each | Independent sizes. The maximum exposure is the sum of enabled sizes. |
 | `RTLExitR`, `GGExitR` | 0.1, 1.0 | A close must reach fill + R multiple × (fill − signal low). Set both to 1.0 to compare the two 1R strategies. |
+| `RTLBeTriggerR`, `GGBeTriggerR` | 0, 0 | Zero leaves the original stop in place. A positive trigger must be below that leg's exit threshold. At a qualifying M30 close, move only its stop to its own fill. [Examples and results](BREAKEVEN.md) |
 | `MaxSignalPoints` | 200 | Maximum signal candle range in NQ price points. Zero disables the cap. |
-| `FeePerSide` | 0.51 | Per contract at entry and exit. Use 0.76 for the one-tick round-trip cost stress on MNQ. This changes only the EA estimates and custom score. |
+| `FeePerSide` | 0.51 | Per contract at entry and exit. Use 0.76 for the one-tick round-trip cost stress on MNQ and 1.01 for a full tick on each side. This changes only the EA estimates and custom score. |
 | `ShowVisuals` | true | Draw the thresholds and panel in a visual test. |
 | `TradeExport` | Empty | Optional TSV filename in the terminal's shared Common/Files folder. Choose a new name for each run to preserve past exports. |
+
+If Journal shows *RTL needs a positive R and a valid contract quantity* as soon as
+the test starts, the size or the R multiple is invalid and nothing trades. Five
+manual runs stopped this way with 0.1 in `RTLLots` and 1 in `RTLExitR`. For the
+early exit, 0.1 goes in `RTLExitR`. A size of 0.1 contracts is not valid on this
+symbol.
+
+For a **breakeven** test, keep the default exits and set **GG move stop to
+entry at M30 close in R** to `0.5`. Leave RTL's trigger at zero. The panel
+marks a moved stop with **(BE)**. The Journal adds the number of moves, fills
+of those stops and immediate exits at or below entry. A move alone sells
+nothing. An exit at entry still costs $1.02 per contract at the default fee.
+The [historical comparison](BREAKEVEN.md) favors leaving both triggers off
+for this pair.
 
 ## How the two strategies coexist
 
@@ -68,19 +83,35 @@ calendar and clock are those of this project's futures symbol.
 
 ## Verified native results
 
-| From → To (exclusive) | RTL / GG trades | MT5 Total Net Profit | MT5 maximum equity DD | EA net after fees | EA max equity DD after fees | Net / DD |
-|---|---:|---:|---:|---:|---:|---:|
-| 2016.01.01 → 2020.01.01 | 8,347 / 6,388 | $16,967.37 | $3,100.89 | $1,936.30 | $4,708.66 | 0.41 |
-| 2020.01.01 → 2026.12.05 | 14,324 / 11,499 | $85,969.96 | $6,527.00 | $59,628.04 | $7,002.39 | 8.52 |
+| Strategies | From → To (exclusive) | RTL / GG trades | MT5 Total Net Profit | MT5 maximum equity DD | EA net after fees | EA max equity DD after fees | Net / DD |
+|---|---|---:|---:|---:|---:|---:|---:|
+| RTL 0.1R + GG 1R | 2016.01.01 → 2020.01.01 | 8,347 / 6,388 | $16,967.37 | $3,100.89 | $1,936.30 | $4,708.66 | 0.41 |
+| RTL 0.1R + GG 1R | 2020.01.01 → 2026.12.05 | 14,324 / 11,499 | $85,969.96 | $6,527.00 | $59,628.04 | $7,002.39 | 8.52 |
+| RTL 1R + GG 1R | 2020.01.01 → 2026.12.05 | 10,764 / 11,499 | $85,291.69 | $10,542.95 | $62,582.24 | $11,986.30 | 5.22 |
+| RTL 0.1R only | 2020.01.01 → 2026.12.05 | 14,324 / 0 | $41,660.00 | $3,195.50 | $27,049.52 | $3,635.50 | 7.44 |
+| RTL 1R only | 2020.01.01 → 2026.12.05 | 10,764 / 0 | $40,983.00 | Not saved | $30,003.72 | $7,562.52 | 3.97 |
+| GG 1R only | 2020.01.01 → 2026.12.05 | 0 / 11,499 | $44,307.50 | $6,092.00 | $32,578.52 | $6,638.02 | 4.91 |
+
+The RTL 1R rows use `RTLExitR=1`, and each "only" row switches the other
+strategy off. Both RTL 1R runs were manual. Their EA figures match the
+[portfolio replay](PORTFOLIOS.md) to the cent, as do two manual repeats of the
+recent RTL 0.1R + GG 1R run and one of RTL 0.1R alone. The RTL 1R-only report
+was not saved, so its profit is the final balance minus the deposit. MT5's
+report figures are before fees. Compare pairs on the EA columns: since 2020,
+RTL 0.1R + GG 1R earned $2,954.20 less than RTL 1R + GG 1R after fees, with
+$4,983.91 less drawdown.
 
 MT5's report on this custom symbol has no external commission. Its netted
 position uses averaged entries, so individual MT5 deal profits can differ from
 the profit on the corresponding RTL or GG entry. The EA uses each leg's own
-fill and marks open trades to bid every quote. The leg totals before fees were
-$16,966.00 and $85,967.50. At each return to flat, the incremental rounding
+fill and marks open trades to bid every quote. For RTL 0.1R + GG 1R, the leg
+totals before fees were $16,966.00 and $85,967.50. At each return to flat, the incremental rounding
 difference was at most one cent. These differences accumulated to $1.37 and
 $2.46. For the recent run, subtract 25,823 × $1.02 from $85,967.50 to get
-$59,628.04. The journal's estimate already includes those fees.
+$59,628.04. The journal's estimate already includes those fees. For RTL 1R + GG
+1R, MT5 reported $1.19 more profit than the legs' $85,290.50 before fees, and
+equity and balance drawdowns 5 and 6 cents below the replay's $10,543.00 and
+$10,295.50. Single-strategy reports match the replay exactly.
 
 All 40,558 combined trades matched the individual replay lists on submission,
 entry and exit minute, fill, stop, threshold, exit price, reason and gross
@@ -105,3 +136,15 @@ and copy the matching `<prefix><tag>_trades.tsv` from Common/Files.
 ```powershell
 .\venv\Scripts\python.exe python\verify_rtl_gg_independent.py
 ```
+
+The [portfolio script](../../../python/analyze_rtl_gg_portfolios.py) also checks
+the manual runs when their files are in the same folder. `tester_log_summary.txt`
+is an excerpt of that day's tester log with each run's inputs and the EA's
+closing lines. MT5 reports saved as `RTL_GG_ind_*.xlsx` supply MT5's own profit,
+drawdowns and OnTester result. The script names each run's strategies from its
+trade counts or report inputs and compares every figure with the replay.
+
+The tester log shows the `default` run with the GG-only export name, although its
+settings file left `TradeExport` empty. The tester filled in the last value used.
+No export changed: the saved GG-only file still holds only its 11,499 GG trades.
+Give each automated run its own export name.

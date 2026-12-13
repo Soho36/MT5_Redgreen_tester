@@ -2,7 +2,7 @@
 // Historical MT5 Strategy Tester only. A netted position has one shared SL,
 // so each leg has its own quantity-specific closing sell stop instead.
 #property strict
-#property version "1.00"
+#property version "1.10"
 #property description "M30 netting tester. RTL and GG trade independently."
 #property description "Targets use completed closes. Orange line = RTL, blue = GG."
 #include <Trade/Trade.mqh>
@@ -12,10 +12,12 @@ input group "RTL  |  red candle breakout"
 input bool   EnableRTL = true;
 input double RTLLots = 1.0;           // RTL contracts
 input double RTLExitR = 0.1;          // RTL close threshold in R
+input double RTLBeTriggerR = 0.0;     // RTL move stop to entry at M30 close in R (0 = off)
 input group "GG  |  green candle breakout"
 input bool   EnableGG = true;
 input double GGLots = 1.0;            // GG contracts
 input double GGExitR = 1.0;           // GG close threshold in R
+input double GGBeTriggerR = 0.0;      // GG move stop to entry at M30 close in R (0 = off)
 input group "Shared settings"
 input double MaxSignalPoints = 200.0; // Maximum range in price units (0 = unlimited)
 input double FeePerSide = 0.51;       // Fee per contract per side for the EA's estimates
@@ -25,12 +27,12 @@ input string TradeExport = "";        // Optional per-leg TSV filename in Common
 struct Leg
 {
    string name;
-   bool enabled,green;
-   double lots,rr;
+   bool enabled,green,atBE;
+   double lots,rr,beR;
    ulong pending,stop;
    datetime submitted,entered;
    double high,low,entry,target;
-   int closed;
+   int closed,beMoves,beHits,beGaps;
    double gross;
 };
 
@@ -56,13 +58,14 @@ bool Sent(bool ok,string action)
    return Fail(action+" failed. "+trade.ResultRetcodeDescription());
 }
 
-bool Configure(Leg &leg,string name,bool green,bool enabled,double lots,double rr)
+bool Configure(Leg &leg,string name,bool green,bool enabled,double lots,double rr,double beR)
 {
    leg.name=name;
    leg.green=green;
    leg.enabled=enabled;
    leg.lots=lots;
    leg.rr=rr;
+   leg.beR=beR;
    if(!enabled) return true;
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
    if(!MathIsValidNumber(rr) || rr<=0 || !MathIsValidNumber(lots) || step<=0 ||
@@ -70,6 +73,11 @@ bool Configure(Leg &leg,string name,bool green,bool enabled,double lots,double r
       MathAbs(lots/step-MathRound(lots/step))>1e-8)
    {
       Print(name," needs a positive R and a valid contract quantity.");
+      return false;
+   }
+   if(!MathIsValidNumber(beR) || beR<0 || beR>=rr)
+   {
+      Print(name," BE trigger must be zero (off) or positive and below its close threshold.");
       return false;
    }
    return true;
@@ -85,8 +93,8 @@ int OnInit()
    }
    if((!EnableRTL && !EnableGG) || !MathIsValidNumber(MaxSignalPoints) || MaxSignalPoints<0 ||
       !MathIsValidNumber(FeePerSide) || FeePerSide<0 ||
-      !Configure(rtl,"RTL",false,EnableRTL,RTLLots,RTLExitR) ||
-      !Configure(gg,"GG",true,EnableGG,GGLots,GGExitR))
+      !Configure(rtl,"RTL",false,EnableRTL,RTLLots,RTLExitR,RTLBeTriggerR) ||
+      !Configure(gg,"GG",true,EnableGG,GGLots,GGExitR,GGBeTriggerR))
       return INIT_PARAMETERS_INCORRECT;
 
    double tick=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
@@ -168,6 +176,7 @@ bool RecordExit(Leg &leg,ulong ticket,string reason)
    leg.gross+=pnl;
    leg.closed++;
    leg.stop=0;
+   leg.atBE=false;
    if(ledger!=INVALID_HANDLE)
       FileWrite(ledger,leg.name,(long)leg.submitted,(long)leg.entered,leg.entry,leg.low,leg.target,
                 (long)when,price,reason,leg.lots,pnl,pnl-2*FeePerSide*leg.lots);
@@ -177,7 +186,10 @@ bool RecordExit(Leg &leg,ulong ticket,string reason)
 bool Synchronize(Leg &leg)
 {
    if(leg.stop && !OrderSelect(leg.stop))
-      return RecordExit(leg,leg.stop,"sl");
+   {
+      if(leg.atBE) leg.beHits++;
+      return RecordExit(leg,leg.stop,leg.atBE ? "breakeven" : "sl");
+   }
    if(!leg.pending || OrderSelect(leg.pending)) return true;
    if(!Fill(leg.pending,leg.lots,leg.entry,leg.entered)) return false;
    leg.pending=0;
@@ -221,13 +233,33 @@ bool Flatten(string reason)
    return Cancel(rtl) && Cancel(gg) && CloseLeg(rtl,reason) && CloseLeg(gg,reason);
 }
 
+// Only this leg's stop moves. Keep the original low for R, target and export.
+bool ManageOpen(Leg &leg,double close,double bid)
+{
+   if(close>=leg.target) return CloseLeg(leg,"target");
+   if(leg.beR==0 || leg.atBE || close<leg.entry+leg.beR*(leg.entry-leg.low)) return true;
+   // The qualifying close is known only at this quote. Never assume a fill
+   // at entry when the first bid is already at or through it.
+   if(bid<=leg.entry)
+   {
+      leg.beGaps++;
+      return CloseLeg(leg,"breakeven_gap");
+   }
+   if(!Sent(trade.OrderModify(leg.stop,leg.entry,0,0,ORDER_TIME_GTC,0),leg.name+" BE stop"))
+      return false;
+   if(!OrderSelect(leg.stop) || MathAbs(OrderGetDouble(ORDER_PRICE_OPEN)-leg.entry)>1e-8)
+      return Fail(leg.name+" BE stop was not moved to its own fill.");
+   leg.atBE=true;
+   leg.beMoves++;
+   return true;
+}
+
 bool Decide(Leg &leg,const MqlRates &prev,bool eligible,double bid)
 {
    if(!leg.enabled) return true;
    // A target exit uses up this leg's decision on the bar. A stop that
    // filled at or before this opening quote leaves the leg free to arm.
-   if(leg.stop)
-      return prev.close<leg.target || CloseLeg(leg,"target");
+   if(leg.stop) return ManageOpen(leg,prev.close,bid);
    if(!eligible) return Cancel(leg);
    bool signal=leg.green ? prev.close>prev.open : prev.close<prev.open;
    if(!signal) return true; // Opposite colour or doji keeps the order alive.
@@ -273,7 +305,8 @@ string Status(const Leg &leg,double bid)
    if(leg.pending)
       state="buy stop "+DoubleToString(leg.high,_Digits)+"    risk to "+DoubleToString(leg.low,_Digits);
    if(leg.stop)
-      state="long "+DoubleToString(leg.entry,_Digits)+"    stop "+DoubleToString(leg.low,_Digits)+
+      state="long "+DoubleToString(leg.entry,_Digits)+"    stop "+
+            DoubleToString(leg.atBE ? leg.entry : leg.low,_Digits)+(leg.atBE ? " (BE)" : "")+
             "    close >= "+DoubleToString(leg.target,_Digits+1);
    return leg.name+"    "+state+"    |    "+(string)leg.closed+" closed    |    net "+DoubleToString(Mark(leg,bid),2);
 }
@@ -332,6 +365,9 @@ double OnTester()
       return -1;
    }
    double ratio=maxDD>0 ? net/maxDD : 0;
+   if((rtl.enabled && rtl.beR>0) || (gg.enabled && gg.beR>0))
+      PrintFormat("BE moves / stop fills / immediate exits | RTL %d / %d / %d | GG %d / %d / %d",
+                  rtl.beMoves,rtl.beHits,rtl.beGaps,gg.beMoves,gg.beHits,gg.beGaps);
    PrintFormat("RTL %d closed, gross %.2f | GG %d closed, gross %.2f | total gross %.2f",
                rtl.closed,rtl.gross,gg.closed,gg.gross,rtl.gross+gg.gross);
    PrintFormat("At %.2f per side | estimated net %.2f | max equity DD %.2f | net/DD %.4f",

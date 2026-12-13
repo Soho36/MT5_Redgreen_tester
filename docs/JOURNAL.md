@@ -1779,3 +1779,22 @@ Recorded the split-exit tests at the user's $0.51 per side per contract. In 2020
   of the recent combined test. All 40,558 combined trades matched the individual
   replay lists at minute precision. Both single-leg exports matched their rows in
   the recent combined run exactly. [Manual guide and checks](baseline/rtl-gg-continuation/MT5.md)
+
+## 2026-12-13 · Portfolio checks by year, cost and native run
+
+- Added two contracts of one strategy as a control. Since 2020, RTL 0.1R + GG 1R
+  (8.52) beat two RTL 0.1R contracts (7.44). Through 2025 GG and RTL 1R were equally
+  good partners for RTL 0.1R (8.65 against 8.63). The full-period gap comes from the
+  2026 January–March decline.
+- Year by year from flat, RTL 0.1R + GG 1R had a 12–42% smaller drawdown than
+  RTL 1R + GG 1R in all 7 years since 2020 and earned more in 4. It earned less in
+  all 4 years of 2016–19. With a full tick of slippage per side, the drawdown was
+  smaller in 5 of 7 years and RTL 1R + GG 1R led over 2020–2025 (4.84 against 4.61).
+- The 2016–19 failure is mostly NQ's price level: candles were a similar share of
+  the price, but the fixed fee was 0.06R–0.14R per RTL 0.1R trade, against 0.012R in
+  2026. A fee scaled to the 2026 level still left RTL 1R + GG 1R ahead (5.03 against 4.29).
+- Recorded the manual MT5 runs. RTL 1R + GG 1R earned $62,582.24 with $11,986.30
+  drawdown after fees. Every completed EA summary matched the replay to the cent.
+  Five runs with 0.1 in `RTLLots` stopped at the start. No baseline change.
+  [Portfolios](baseline/rtl-gg-continuation/PORTFOLIOS.md#year-by-year)
+  · [MT5 runs](baseline/rtl-gg-continuation/MT5.md#verified-native-results)
