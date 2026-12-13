@@ -2,8 +2,8 @@
 // Historical MT5 Strategy Tester only. A netted position has one shared SL,
 // so each leg has its own quantity-specific closing sell stop instead.
 #property strict
-#property version "1.10"
-#property description "M30 netting tester. RTL and GG trade independently."
+#property version "1.20"
+#property description "M30 netting tester. Independent entries with optional linked GG protection."
 #property description "Targets use completed closes. Orange line = RTL, blue = GG."
 #include <Trade/Trade.mqh>
 #include "early_closes.mqh"
@@ -18,6 +18,7 @@ input bool   EnableGG = true;
 input double GGLots = 1.0;            // GG contracts
 input double GGExitR = 1.0;           // GG close threshold in R
 input double GGBeTriggerR = 0.0;      // GG move stop to entry at M30 close in R (0 = off)
+input bool GGBeOnRTLProfit = false;   // GG to BE on profitable RTL target if GG is in profit
 input group "Shared settings"
 input double MaxSignalPoints = 200.0; // Maximum range in price units (0 = unlimited)
 input double FeePerSide = 0.51;       // Fee per contract per side for the EA's estimates
@@ -27,7 +28,7 @@ input string TradeExport = "";        // Optional per-leg TSV filename in Common
 struct Leg
 {
    string name;
-   bool enabled,green,atBE;
+   bool enabled,green,atBE,paidTarget;
    double lots,rr,beR;
    ulong pending,stop;
    datetime submitted,entered;
@@ -96,6 +97,11 @@ int OnInit()
       !Configure(rtl,"RTL",false,EnableRTL,RTLLots,RTLExitR,RTLBeTriggerR) ||
       !Configure(gg,"GG",true,EnableGG,GGLots,GGExitR,GGBeTriggerR))
       return INIT_PARAMETERS_INCORRECT;
+   if(GGBeOnRTLProfit && (!EnableRTL || !EnableGG || GGBeTriggerR!=0))
+   {
+      Print("Linked GG breakeven needs both legs enabled and the independent GG trigger set to zero.");
+      return INIT_PARAMETERS_INCORRECT;
+   }
 
    double tick=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
    double value=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_VALUE);
@@ -173,6 +179,7 @@ bool RecordExit(Leg &leg,ulong ticket,string reason)
       when=(datetime)HistoryDealGetInteger(deal,DEAL_TIME);
    }
    double pnl=(price-leg.entry)*leg.lots*dollarsPerPoint;
+   leg.paidTarget=(reason=="target" && price>leg.entry);
    leg.gross+=pnl;
    leg.closed++;
    leg.stop=0;
@@ -234,6 +241,17 @@ bool Flatten(string reason)
 }
 
 // Only this leg's stop moves. Keep the original low for R, target and export.
+bool MoveToEntry(Leg &leg)
+{
+   if(!Sent(trade.OrderModify(leg.stop,leg.entry,0,0,ORDER_TIME_GTC,0),leg.name+" BE stop"))
+      return false;
+   if(!OrderSelect(leg.stop) || MathAbs(OrderGetDouble(ORDER_PRICE_OPEN)-leg.entry)>1e-8)
+      return Fail(leg.name+" BE stop was not moved to its own fill.");
+   leg.atBE=true;
+   leg.beMoves++;
+   return true;
+}
+
 bool ManageOpen(Leg &leg,double close,double bid)
 {
    if(close>=leg.target) return CloseLeg(leg,"target");
@@ -245,17 +263,12 @@ bool ManageOpen(Leg &leg,double close,double bid)
       leg.beGaps++;
       return CloseLeg(leg,"breakeven_gap");
    }
-   if(!Sent(trade.OrderModify(leg.stop,leg.entry,0,0,ORDER_TIME_GTC,0),leg.name+" BE stop"))
-      return false;
-   if(!OrderSelect(leg.stop) || MathAbs(OrderGetDouble(ORDER_PRICE_OPEN)-leg.entry)>1e-8)
-      return Fail(leg.name+" BE stop was not moved to its own fill.");
-   leg.atBE=true;
-   leg.beMoves++;
-   return true;
+   return MoveToEntry(leg);
 }
 
 bool Decide(Leg &leg,const MqlRates &prev,bool eligible,double bid)
 {
+   leg.paidTarget=false; // Only a sale in this decision can trigger the other leg.
    if(!leg.enabled) return true;
    // A target exit uses up this leg's decision on the bar. A stop that
    // filled at or before this opening quote leaves the leg free to arm.
@@ -275,7 +288,7 @@ bool Decide(Leg &leg,const MqlRates &prev,bool eligible,double bid)
    return true;
 }
 
-bool NewBar(datetime bar,double bid)
+bool NewBar(datetime bar,double bid,ulong priorGGStop)
 {
    datetime day=bar-bar%86400;
    bool rollover=previousBar!=0 && previousBar-previousBar%86400!=day;
@@ -287,7 +300,13 @@ bool NewBar(datetime bar,double bid)
    if(CopyRates(_Symbol,PERIOD_M30,1,1,prev)!=1) return true;
    double width=prev[0].high-prev[0].low;
    bool eligible=minute>=60 && width>=_Point && (MaxSignalPoints==0 || width<=MaxSignalPoints);
-   return Decide(rtl,prev[0],eligible,bid) && Decide(gg,prev[0],eligible,bid);
+   if(!Decide(rtl,prev[0],eligible,bid) || !Decide(gg,prev[0],eligible,bid)) return false;
+   // A resting stop or GG's own target wins. A new GG fill on this quote
+   // has no prior protective ticket and cannot inherit the RTL exit.
+   if(GGBeOnRTLProfit && rtl.paidTarget && gg.stop && gg.stop==priorGGStop &&
+      !gg.atBE && bid>gg.entry)
+      return MoveToEntry(gg);
+   return true;
 }
 
 double Mark(const Leg &leg,double bid)
@@ -335,7 +354,7 @@ void OnTick()
    ulong oldRTL=rtl.stop,oldGG=gg.stop;
    // Pending orders execute before the EA receives this quote.
    if(!Synchronize(rtl) || !Synchronize(gg)) return;
-   if(fresh && !NewBar(bar,tick.bid)) return;
+   if(fresh && !NewBar(bar,tick.bid,oldGG)) return;
    bool changed=oldRTL!=rtl.stop || oldGG!=gg.stop;
    if((fresh || changed) && !CheckPosition()) return;
 
@@ -365,7 +384,7 @@ double OnTester()
       return -1;
    }
    double ratio=maxDD>0 ? net/maxDD : 0;
-   if((rtl.enabled && rtl.beR>0) || (gg.enabled && gg.beR>0))
+   if(GGBeOnRTLProfit || (rtl.enabled && rtl.beR>0) || (gg.enabled && gg.beR>0))
       PrintFormat("BE moves / stop fills / immediate exits | RTL %d / %d / %d | GG %d / %d / %d",
                   rtl.beMoves,rtl.beHits,rtl.beGaps,gg.beMoves,gg.beHits,gg.beGaps);
    PrintFormat("RTL %d closed, gross %.2f | GG %d closed, gross %.2f | total gross %.2f",

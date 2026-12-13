@@ -13,10 +13,13 @@ The [earlier RTL experiment](../small-targets/RTL_SPLIT_EXITS.md) bought two
 contracts on one fill. It sold one after a +0.1R M30 close and moved the runner’s
 stop to that fill. The runner still aimed for a +1R close.
 
-Here each strategy has its **own entry and stop**. A profitable RTL exit can
+In these tests each strategy has its **own entry and stop**. A profitable RTL exit can
 occur before GG enters, or while GG is underwater. Neither leg moves the other’s
 stop. Each trigger applies to that leg’s full size, with no partial sale or
 extra contract.
+
+The [linked stop experiment](LINKED_BE.md) separately tests moving GG’s stop
+to entry only if GG is in profit when RTL sells at a profitable target.
 
 | Manual test | RTLExitR | RTLBeTriggerR | GGExitR | GGBeTriggerR |
 |---|---:|---:|---:|---:|

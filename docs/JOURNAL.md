@@ -1798,3 +1798,15 @@ Recorded the split-exit tests at the user's $0.51 per side per contract. In 2020
   Five runs with 0.1 in `RTLLots` stopped at the start. No baseline change.
   [Portfolios](baseline/rtl-gg-continuation/PORTFOLIOS.md#year-by-year)
   · [MT5 runs](baseline/rtl-gg-continuation/MT5.md#verified-native-results)
+
+## 2026-12-14 · Move GG’s stop to entry at a profitable RTL target exit
+
+- Committed the [independent breakeven tests](baseline/rtl-gg-continuation/BREAKEVEN.md)
+  and tested a [linked stop](baseline/rtl-gg-continuation/LINKED_BE.md) with
+  RTL at 0.1R and GG at 1R. Both legs must be above their own fills at the sale.
+- Since 2020, avoided losses and missed targets on matching entries left
+  +$818. GG trades held to session close under the original rule accounted
+  for −$7,858 and changes to entry opportunities for −$833.46 after fees.
+- Linked net/DD fell from 8.52 to 8.07 since 2020 and from 0.41 to −0.04 in
+  2016–19. MT5 matched the linked replay at both cost levels. The original
+  settings remain the default.

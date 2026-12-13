@@ -41,6 +41,7 @@ position open. A qualifying M30 close leads to a sale at the next bar's first bi
 | `RTLLots`, `GGLots` | 1 each | Independent sizes. The maximum exposure is the sum of enabled sizes. |
 | `RTLExitR`, `GGExitR` | 0.1, 1.0 | A close must reach fill + R multiple × (fill − signal low). Set both to 1.0 to compare the two 1R strategies. |
 | `RTLBeTriggerR`, `GGBeTriggerR` | 0, 0 | Zero leaves the original stop in place. A positive trigger must be below that leg's exit threshold. At a qualifying M30 close, move only its stop to its own fill. [Examples and results](BREAKEVEN.md) |
+| `GGBeOnRTLProfit` | false | Move an already profitable GG leg to entry when RTL sells at a profitable target. Enable both legs and leave `GGBeTriggerR=0`. [Linked test](LINKED_BE.md) |
 | `MaxSignalPoints` | 200 | Maximum signal candle range in NQ price points. Zero disables the cap. |
 | `FeePerSide` | 0.51 | Per contract at entry and exit. Use 0.76 for the one-tick round-trip cost stress on MNQ and 1.01 for a full tick on each side. This changes only the EA estimates and custom score. |
 | `ShowVisuals` | true | Draw the thresholds and panel in a visual test. |
@@ -60,6 +61,12 @@ nothing. An exit at entry still costs $1.02 per contract at the default fee.
 The [historical comparison](BREAKEVEN.md) favors leaving both triggers off
 for this pair.
 
+For the [linked stop](LINKED_BE.md#manual-mt5-check), reset to defaults and
+turn on **GG to BE on profitable RTL target if GG is in profit**. The rule
+uses the configured RTL target (0.1R here). It checks the actual RTL sale
+and GG's bid against their own fills before fees. GG must already be open
+and above entry at that quote. Its own target takes priority.
+
 ## How the two strategies coexist
 
 RTL trades red candle highs and GG trades green candle highs. Each has one entry
@@ -74,8 +81,8 @@ A netting account shows a single combined position. The EA tracks each fill by
 ticket and places separate **sell stops** at the two signal lows. A target exit
 cancels only that leg's stop and sells its own quantity. Seeing a zero in the
 position's shared SL field is expected. Check the individual stop orders. A free
-leg may re-enter while the other stays open. Neither leg requires a signal from
-the other.
+leg may re-enter while the other stays open. Entries remain independent even
+when the optional linked stop is enabled.
 
 The EA runs only in the M30 netting Strategy Tester. It rejects live charts and
 hedging accounts. It assumes a fixed tick value and full fills. The historical

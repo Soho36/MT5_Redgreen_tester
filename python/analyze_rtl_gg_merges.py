@@ -14,12 +14,15 @@ from analyze_rtl_split_exit import load_control
 
 GATED = "Gated GG"
 HANDOFF = "Hand-off"
+LINKED = "Linked GG"
 
 
-def replay(bars, quotes, rule, cutoffs, rtl=None):
-    """Run one independent leg, one gated GG leg, or a single sequential hand-off."""
-    if rule not in (RTL, EARLY, GG, GATED, HANDOFF):
+def replay(bars, quotes, rule, cutoffs, rtl=None, *, min_profit_points=0.0):
+    """Run one leg or a hand-off. Linked GG requires both gains above min_profit_points."""
+    if rule not in (RTL, EARLY, GG, GATED, HANDOFF, LINKED):
         raise ValueError(f"Unknown strategy {rule}")
+    if not np.isfinite(min_profit_points) or min_profit_points < 0 or (min_profit_points and rule != LINKED):
+        raise ValueError("A profit threshold is only valid for linked GG and must be finite and nonnegative")
     minutes = bars["day"] * 1440 + bars["minute"]
     first = np.flatnonzero(np.r_[True, np.diff(minutes // 30) != 0])
     boundary = first * 4
@@ -37,6 +40,12 @@ def replay(bars, quotes, rule, cutoffs, rtl=None):
         ends = quote_indices(minutes, rtl.exit_time)
         last = starts.searchsorted(boundary, side="right") - 1
         gate_until = np.where(last >= 0, ends[last], -1)
+    if rule == LINKED:
+        # A qualifying RTL close can still sell at a loss on the next quote.
+        sales = rtl.loc[rtl.reason.eq("target") & (rtl.exit_price - rtl.fill).gt(min_profit_points)]
+        events = quote_indices(minutes, sales.exit_time)
+        np.testing.assert_array_equal(quotes[events], sales.exit_price)
+        paid = set(events)
 
     def stamp(q):
         i, k = divmod(q, 4)
@@ -64,9 +73,11 @@ def replay(bars, quotes, rule, cutoffs, rtl=None):
             elif expires <= q:
                 pending = None
         if position is not None:
-            hits = np.flatnonzero(quotes[start:q + 1] <= position["sl"])
+            protected = "be_time" in position
+            stop = position["fill"] if protected else position["sl"]
+            hits = np.flatnonzero(quotes[start:q + 1] <= stop)
             if hits.size:
-                close(start + hits[0], position["sl"], "sl")
+                close(start + hits[0], stop, "breakeven" if protected else "sl")
 
         # Opening quote processed. Handle the calendar, then the completed candle.
         if dates[j] != dates[j - 1]:
@@ -84,6 +95,10 @@ def replay(bars, quotes, rule, cutoffs, rtl=None):
             fill = position["fill"]
             rr = 0.1 if position["kind"] == EARLY else 1.0
             if closes[j - 1] < fill + rr * (fill - position["sl"]):
+                # Only this quote can arm the stop. A GG fill on it is too late.
+                if (rule == LINKED and q in paid and opens[j] - fill > min_profit_points
+                        and "be_time" not in position and position["entry_time"] < stamp(q)):
+                    position["be_time"] = stamp(q)
                 continue
             offer = rule == HANDOFF and position["kind"] == EARLY
             close(q, opens[j], "target")
@@ -100,7 +115,7 @@ def replay(bars, quotes, rule, cutoffs, rtl=None):
             if green:
                 pending = None  # Only the actual RTL exit candle can offer a hand-off.
             continue
-        kind = GG if offer or rule in (GG, GATED) else (RTL if rule == RTL else EARLY)
+        kind = GG if offer or rule in (GG, GATED, LINKED) else (RTL if rule == RTL else EARLY)
         if not (green if kind == GG else red):
             continue
         pending = None
@@ -110,8 +125,10 @@ def replay(bars, quotes, rule, cutoffs, rtl=None):
 
     if pending is not None or position is not None:
         raise ValueError("This replay needs a complete final session through flatten")
-    t = pd.DataFrame(ledger, columns=["kind", "submitted", "fill", "sl", "entry_time",
-                                      "exit_time", "exit_price", "reason"])
+    columns = ["kind", "submitted", "fill", "sl", "entry_time", "exit_time", "exit_price", "reason"]
+    if rule == LINKED:
+        columns.append("be_time")
+    t = pd.DataFrame(ledger, columns=columns)
     if t.empty:
         return t.assign(session=pd.NaT, gross=0.)
     t["session"] = t.submitted.dt.normalize()

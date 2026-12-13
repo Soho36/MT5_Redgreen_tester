@@ -66,8 +66,12 @@ def check_native(label, tag, rtl, gg, net, dd):
     if label not in study.MAIN:
         return
     era = "early" if label == study.MAIN[0] else "recent"
-    prefix = f"rtl_gg_be_20261213_{era}_{tag}"
-    path = RUN / f"{prefix}_trades.tsv"
+    check_exports(RUN, f"rtl_gg_be_20261213_{era}_{tag}", rtl, gg, net, dd)
+
+
+def check_exports(folder, prefix, rtl, gg, net, dd, fee=book.FEE):
+    """Compare optional per-leg exports and equity summaries. Dollar inputs are in cents."""
+    path = folder / f"{prefix}_trades.tsv"
     if not path.exists():
         return
     native = pd.read_csv(path, sep="\t")
@@ -79,10 +83,20 @@ def check_native(label, tag, rtl, gg, net, dd):
             np.testing.assert_array_equal(times.dt.floor("min"), ref[col].dt.floor("min"), err_msg=col)
         for col in ("fill", "sl", "target", "exit_price", "gross", "reason"):
             np.testing.assert_array_equal(actual[col], ref[col], err_msg=col)
-        np.testing.assert_allclose(actual.net, ref.gross - 2 * book.FEE / 100, rtol=0, atol=1e-8)
-    journal = RUN / f"{prefix}.txt"
+        np.testing.assert_allclose(actual.net, ref.gross - 2 * fee / 100, rtol=0, atol=1e-8)
+    journal = folder / f"{prefix}.txt"
     if journal.exists():
-        assert f"estimated net {net/100:.2f} | max equity DD {dd/100:.2f}" in journal.read_text()
+        text = journal.read_text()
+        summary = f"At {fee/100:.2f} per side | estimated net {net/100:.2f} | max equity DD {dd/100:.2f}"
+        assert summary in text, (prefix, summary)
+        if rtl.be_time.notna().any() or gg.be_time.notna().any():
+            counts = "BE moves / stop fills / immediate exits"
+            for name, ref in [("RTL", rtl), ("GG", gg)]:
+                gaps = ref.reason.eq("breakeven_gap").sum()
+                moves = ref.be_time.notna().sum() - gaps
+                stops = ref.reason.eq("breakeven").sum()
+                counts += f" | {name} {moves} / {stops} / {gaps}"
+            assert counts in text, (prefix, counts)
     print(prefix, len(native), "MT5 exits matched")
 
 
