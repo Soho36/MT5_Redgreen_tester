@@ -1,9 +1,10 @@
 # MT5 research EA folders
 
-Updated 2026-10-11. Installed research EAs are grouped by their purpose. The folder is a research category; the selected input parameters still determine the run.
+Updated 2026-12-13. Installed research EAs are grouped by their purpose. The selected input parameters determine the run.
 
 | MT5 Experts folder | EAs / purpose |
 |---|---|
+| CodexResearch | [RTL_GG_Independent](../baseline/rtl-gg-continuation/MT5.md) runs separate RTL 0.1R and GG 1R positions in one M30 netting test. |
 | CodexBaselineResearch | RTL_runband, GG_runband, RTL_signal, RTL_granularity, RTL_path, RTL_paths, RTL_width, RTL_breakeven, RTL_short_mirror: baseline entries, controls, resolution, paths, width, break-even and the short mirror |
 | CodexLevelResearch | RTL_level_gate, RR_r_MFE_buy-stop-entry_breakout, RTL_support_reclaim: horizontal levels |
 | CodexTrendlineResearch | RTL_resistance_gate, RTL_trendline_breakdown, RTL_trendline_limit, RTL_trendline_limit_manual: trendline setups |

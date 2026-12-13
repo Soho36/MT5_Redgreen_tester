@@ -1,5 +1,7 @@
 # Project status
 
+**[Manual RTL 0.1R + GG 1R tester](baseline/rtl-gg-continuation/MT5.md), December 13, 2026.** The installed `CodexResearch\RTL_GG_Independent` EA runs the two legs independently on M30 in one netting Strategy Tester account. Native runs matched all 40,558 trades across the two periods. At $0.51 per side, the recent run earned $59,628.04 with $7,002.39 maximum equity drawdown. The EA prints the fee-adjusted figures in the Journal.
+
 **[Two-contract portfolios and merge rules](baseline/rtl-gg-continuation/PORTFOLIOS.md), December 13, 2026.** At $0.51 per side, RTL 0.1R + GG 1R led on net profit per dollar of maximum equity drawdown since 2020 (8.52), ahead of RTL 0.1R + RTL 1R (5.88) and RTL 1R + GG 1R (5.22). Both independent pairs with an early exit lost money in 2016–19 with one extra tick per round trip. Gating GG improved the ratio only in the earlier period. The hand-off trailed the baseline in both. No baseline change.
 
 **RTL exit comparison, December 11, 2026.** From 2020 through December 4, 2026, at $0.51 per contract per side, both MNQ contracts at 0.1R led on net profit per dollar of realized drawdown (7.66). Both at 1R led on net profit ($60,007). A 0.1R partial with the runner protected at entry earned $55,609 with $7,799 drawdown. In 2016–19 the breakeven split lost $3,013 while both at 1R earned $9,203. [Results and EA settings](baseline/small-targets/RTL_SPLIT_EXITS.md)

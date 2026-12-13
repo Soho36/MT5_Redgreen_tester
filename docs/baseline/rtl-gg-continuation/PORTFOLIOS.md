@@ -1,6 +1,6 @@
 # Which strategy pairs better with RTL 0.1R?
 
-December 13, 2026 · M30 · Two MNQ contracts maximum · [Continuation study](RESULTS.md) · [Test rules](MERGE_PROTOCOL.md)
+December 13, 2026 · M30 · Two MNQ contracts maximum · [Continuation study](RESULTS.md) · [Test rules](MERGE_PROTOCOL.md) · [Run the independent pair in MT5](MT5.md)
 
 **GG 1R was the better partner since 2020.** Replacing RTL 1R with GG 1R alongside
 RTL 0.1R increased net profit by $2,574.80 and reduced maximum equity drawdown by
@@ -141,6 +141,7 @@ recent standalone gross equity drawdowns in MT5. The [cross-market script](../..
 uses native deal times. The [merge replay](../../../python/analyze_rtl_gg_merges.py)
 recovers the original 16,931 RTL 1R, 22,671 RTL 0.1R and 17,887 GG 1R trades
 across both periods, including each order, fill, stop, exit, reason and gross result.
-The new rules and combined drawdowns are Python simulations using one-minute OHLC
-quotes. Live fill quality, order latency and the ability to manage independent stops
-in a single account remain untested.
+The [native MT5 EA](MT5.md) reproduced the independent RTL 0.1R + GG 1R combination
+in a single netting tester account, including the fee-adjusted drawdowns in both
+periods. The gated GG and hand-off tests remain Python simulations. These tests
+use one-minute OHLC quotes. Live fill quality and order latency remain untested.

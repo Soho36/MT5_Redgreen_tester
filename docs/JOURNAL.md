@@ -1769,3 +1769,13 @@ Recorded the split-exit tests at the user's $0.51 per side per contract. In 2020
 - The gated GG rule beat both 1R strategies together only in 2016–19. The hand-off
   missed in both periods. No baseline change. [Protocol](baseline/rtl-gg-continuation/MERGE_PROTOCOL.md)
   · [Portfolios and order replays](baseline/rtl-gg-continuation/PORTFOLIOS.md)
+
+## 2026-12-13 · Independent RTL and GG in one MT5 test
+
+- Built and installed the M30 netting tester with separate buy stops, protective
+  sell stops, close thresholds and re-entry for each leg. Added chart labels,
+  optional per-leg export and an equity summary at $0.51 per side.
+- Verified two native combined periods, two recent single-leg controls and a repeat
+  of the recent combined test. All 40,558 combined trades matched the individual
+  replay lists at minute precision. Both single-leg exports matched their rows in
+  the recent combined run exactly. [Manual guide and checks](baseline/rtl-gg-continuation/MT5.md)
