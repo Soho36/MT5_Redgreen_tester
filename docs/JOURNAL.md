@@ -1739,3 +1739,33 @@ Recorded the split-exit tests at the user's $0.51 per side per contract. In 2020
   high, should turn down sooner. It doesn't: the move carries on briefly, then slows. User's
   summary: RTL's move is more finished at entry, GG's more started. No baseline change.
   [Results](baseline/small-targets/RESULTS.md)
+
+## 2026-12-13: RTL continuation after GG breakouts, reviewed and revised
+
+- The user asked why RTL still pays at 1R if its move is more finished at entry, and whether
+  everything after its first close in profit is really a GG trade. Commit ecae416 answered by
+  splitting RTL's extra holding profit at the next GG fill (74.5% after it, 99.7% in the
+  red-then-green sequence).
+- Review: the numbers reproduce, but the split is grouping arithmetic. Trades that fill GG gain
+  up to the fill by construction and the rest mostly lose. Shuffled fake levels split the
+  dollars similarly, and the before total's interval runs from -$7.4k to +$13.2k. 167
+  continuations could not have had a GG order.
+- Added 2016-19 and a same-clock-time control. Holding adds $1.90 (2016-19) and $2.03 (since
+  2020) per continuation, against $0.88 and $1.10 for a long held at the same clock times. The
+  difference includes zero in both periods. GG is long during 72-74% of the holding time.
+- GG was long about 56% of the same clock windows on other dates. The exact green high
+  fell inside the range from 5,000 shuffles using the same eligible orders and lifetimes
+  in both periods. The return beyond market drift remains unresolved.
+  [Results](baseline/rtl-gg-continuation/RESULTS.md)
+
+## 2026-12-13 · Two-contract portfolios and merge rules
+
+- Added the independent RTL 0.1R + RTL 1R comparison. Since 2020, replacing the 1R leg
+  with GG raised net profit by $2,574.80 and cut maximum joint equity drawdown by
+  $2,706.74. The ranking on net/DD reversed in 2016–19.
+- Reproduced the October two-way fill observation. Its difference shrank at order
+  submission. The cross-market screen passed on positive signs in RTY and YM, though
+  only RTY stayed positive at submission. The six native reports supplied all fills.
+- The gated GG rule beat both 1R strategies together only in 2016–19. The hand-off
+  missed in both periods. No baseline change. [Protocol](baseline/rtl-gg-continuation/MERGE_PROTOCOL.md)
+  · [Portfolios and order replays](baseline/rtl-gg-continuation/PORTFOLIOS.md)

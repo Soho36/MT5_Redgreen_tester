@@ -1,0 +1,197 @@
+"""Replay the two order rules frozen in docs/baseline/rtl-gg-continuation/MERGE_PROTOCOL.md.
+
+Process resting orders and stops between M30 decisions on the original four quotes
+per minute. Check the same machinery against every trade in three reference ledgers.
+"""
+import numpy as np
+import pandas as pd
+
+import compare_small_targets as study
+import rtl_weekly_engine as engine
+from analyze_rtl_gg_continuation import quote_indices, replay_quotes, rtl_open
+from analyze_rtl_gg_portfolios import EARLY, FEE, GG, RTL, mark_leg, portfolio, timestamp
+from analyze_rtl_split_exit import load_control
+
+GATED = "Gated GG"
+HANDOFF = "Hand-off"
+
+
+def replay(bars, quotes, rule, cutoffs, rtl=None):
+    """Run one independent leg, one gated GG leg, or a single sequential hand-off."""
+    if rule not in (RTL, EARLY, GG, GATED, HANDOFF):
+        raise ValueError(f"Unknown strategy {rule}")
+    minutes = bars["day"] * 1440 + bars["minute"]
+    first = np.flatnonzero(np.r_[True, np.diff(minutes // 30) != 0])
+    boundary = first * 4
+    dates = bars["date"][first]
+    clock = bars["minute"][first]
+    opens = bars["o"][first]
+    highs = np.maximum.reduceat(bars["h"], first)
+    lows = np.minimum.reduceat(bars["l"], first)
+    closes = bars["c"][np.r_[first[1:] - 1, len(minutes) - 1]]
+
+    if rule == GATED:
+        # The independent RTL strategy does not react to GG. Its entry/exit events
+        # arm the gate and cancel pending orders without changing any GG levels.
+        starts = quote_indices(minutes, rtl.entry_time)
+        ends = quote_indices(minutes, rtl.exit_time)
+        last = starts.searchsorted(boundary, side="right") - 1
+        gate_until = np.where(last >= 0, ends[last], -1)
+
+    def stamp(q):
+        i, k = divmod(q, 4)
+        return engine.stamp(bars["day"][i], bars["minute"][i], k)
+
+    def close(at, price, reason):
+        nonlocal position
+        ledger.append(dict(**position, exit_time=stamp(at), exit_price=price, reason=reason))
+        position = None
+
+    ledger = []
+    position = pending = None
+    expires = len(quotes)
+    for j in range(max(1, dates.searchsorted(20160101)), len(first)):
+        q = boundary[j]
+        start = boundary[j - 1] + 1
+        if pending is not None:
+            # A buy stop still participates on the quote that closes RTL.
+            hits = np.flatnonzero(quotes[start:min(q, expires) + 1] >= pending["fill"])
+            if hits.size:
+                entry = start + hits[0]
+                position = dict(**pending, entry_time=stamp(entry))
+                pending = None
+                start = entry + 1
+            elif expires <= q:
+                pending = None
+        if position is not None:
+            hits = np.flatnonzero(quotes[start:q + 1] <= position["sl"])
+            if hits.size:
+                close(start + hits[0], position["sl"], "sl")
+
+        # Opening quote processed. Handle the calendar, then the completed candle.
+        if dates[j] != dates[j - 1]:
+            if position is not None:
+                close(q, opens[j], "fallback")
+            pending = None
+        if clock[j] >= cutoffs.get(dates[j], engine.CUTOFF):
+            if position is not None:
+                close(q, opens[j], "flatten")
+            pending = None
+            continue
+
+        offer = False
+        if position is not None:
+            fill = position["fill"]
+            rr = 0.1 if position["kind"] == EARLY else 1.0
+            if closes[j - 1] < fill + rr * (fill - position["sl"]):
+                continue
+            offer = rule == HANDOFF and position["kind"] == EARLY
+            close(q, opens[j], "target")
+            if not offer:
+                continue
+
+        high, low = highs[j - 1], lows[j - 1]
+        if clock[j] < 60 or not study.CAP[0] <= (high - low) / 0.01 <= study.CAP[1]:
+            pending = None
+            continue
+        green = closes[j - 1] > opens[j - 1]
+        red = closes[j - 1] < opens[j - 1]
+        if rule == HANDOFF and pending is not None and pending["kind"] == GG:
+            if green:
+                pending = None  # Only the actual RTL exit candle can offer a hand-off.
+            continue
+        kind = GG if offer or rule in (GG, GATED) else (RTL if rule == RTL else EARLY)
+        if not (green if kind == GG else red):
+            continue
+        pending = None
+        expires = gate_until[j] if rule == GATED else len(quotes)
+        if expires > q and high > opens[j]:
+            pending = dict(kind=kind, submitted=stamp(q), fill=high, sl=low)
+
+    if pending is not None or position is not None:
+        raise ValueError("This replay needs a complete final session through flatten")
+    t = pd.DataFrame(ledger, columns=["kind", "submitted", "fill", "sl", "entry_time",
+                                      "exit_time", "exit_price", "reason"])
+    if t.empty:
+        return t.assign(session=pd.NaT, gross=0.)
+    t["session"] = t.submitted.dt.normalize()
+    t["gross"] = (t.exit_price - t.fill) * study.POINT
+    if rule == GATED:
+        assert rtl_open(rtl, t.submitted).all()
+    if rule == HANDOFF:
+        offers = t.kind.eq(GG)
+        assert (t.kind.shift()[offers] == EARLY).all()
+        assert (t.reason.shift()[offers] == "target").all()
+        assert (t.exit_time.shift()[offers] == t.submitted[offers]).all()
+    return t
+
+
+def check_control(trades, reference):
+    """Require the ordinary replay to recover the existing ledger, including event order."""
+    expected = reference.loc[reference.session >= "2016-01-01"]
+    for column in ("submitted", "entry_time", "exit_time", "fill", "sl", "exit_price", "gross", "reason"):
+        np.testing.assert_array_equal(trades[column].to_numpy(), expected[column].to_numpy(), err_msg=column)
+
+
+def evaluate(period, runs, minutes, quotes):
+    start, stop = study.PERIODS[period]
+    a, b = minutes.searchsorted(np.array([start, stop], dtype="datetime64[m]").astype(np.int64))
+    minutes, quotes = minutes[a:b], quotes[4 * a:4 * b]
+    legs = {}
+    trades = {name: study.period(run, period) for name, run in runs.items()}
+    for name, t in trades.items():
+        legs[name] = mark_leg(t, minutes, quotes)
+        print(f"{period} {name} per contract")
+        print(t.groupby("kind").gross.agg(["size", "sum"]).to_string())
+
+    # Compare orders, as an omitted position can free GG for a later signal.
+    changes = trades[GG].merge(trades[GATED], on=["submitted", "entry_time"], how="outer",
+                               suffixes=("_old", "_new"), indicator=True, validate="1:1")
+    same = changes._merge.eq("both")
+    np.testing.assert_array_equal(changes.gross_old[same], changes.gross_new[same])
+    during = rtl_open(trades[RTL], changes.entry_time) & changes.gross_old.notna()
+    submitted_flat = ~rtl_open(trades[RTL], changes.submitted)
+    for label, pnl in (("originally filled during RTL", changes.gross_old[during]),
+                       ("of those, placed while flat", changes.gross_old[during & submitted_flat]),
+                       ("retained from that group", changes.gross_old[during & same]),
+                       ("all retained", changes.gross_old[same]),
+                       ("all skipped", changes.gross_old[changes._merge.eq("left_only")]),
+                       ("new", changes.gross_new[changes._merge.eq("right_only")])):
+        print(f"GG {label}: {len(pnl)}, net {pnl.sum() - len(pnl)*2*FEE/100:.2f}")
+
+    wins = {}
+    for ticks in (0, 1):
+        for label, x, y in (("Both 1R", RTL, GG), (GATED, RTL, GATED), (HANDOFF, HANDOFF, HANDOFF)):
+            net, dd, peak, trough = portfolio(legs[x], legs[y], ticks)
+            print(f"{label}, {ticks} extra tick: net {net/100:.2f}, equity DD {dd/100:.2f}, "
+                  f"net/DD {net/dd:.4f}, {timestamp(minutes, peak)} to {timestamp(minutes, trough)}")
+            if label == "Both 1R":
+                reference = net / dd
+            else:
+                wins[label] = wins.get(label, True) and net / dd > reference
+    return wins
+
+
+def main():
+    bars = engine.load_minutes(cache=study.CACHE, source=study.SOURCE)
+    minutes = bars["day"] * 1440 + bars["minute"]
+    quotes = replay_quotes(bars)
+    cutoffs = engine.load_cutoffs()
+    gg = pd.read_csv(study.RUN / "trades_gg_1.0.csv",
+                     parse_dates=["session", "submitted", "entry_time", "exit_time"])
+    runs = {}
+    for rule, reference in ((RTL, load_control(1.0)), (EARLY, load_control(0.1)), (GG, gg)):
+        trades = replay(bars, quotes, rule, cutoffs)
+        check_control(trades, reference)
+        print(f"{rule} matched {len(trades):,} control trades")
+        if rule != EARLY:
+            runs[rule] = trades
+    runs[GATED] = replay(bars, quotes, GATED, cutoffs, runs[RTL])
+    runs[HANDOFF] = replay(bars, quotes, HANDOFF, cutoffs)
+    results = [evaluate(period, runs, minutes, quotes) for period in study.MAIN]
+    for name in (GATED, HANDOFF):
+        print(name, "PASS" if all(result[name] for result in results) else "FAIL")
+
+
+if __name__ == "__main__":
+    main()
