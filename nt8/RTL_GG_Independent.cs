@@ -80,7 +80,7 @@ namespace NinjaTrader.NinjaScript.Strategies
             }
             if (State == State.SetDefaults || State == State.Configure)
             {
-                Calculate = Calculate.OnEachTick;
+                Calculate = Calculate.OnBarClose;
                 BarsRequiredToTrade = 1;
                 EntriesPerDirection = 1;
                 SetOrderQuantity = SetOrderQuantity.Strategy;
