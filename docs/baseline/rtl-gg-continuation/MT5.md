@@ -1,5 +1,7 @@
 # RTL 0.1R + GG 1R in the MT5 Strategy Tester
 
+[Run this pair in NinjaTrader 8 simulation](../../../nt8/README.md)
+
 December 13, 2026 · [EA source](../../../mt5/experts/RTL_GG_Independent.mq5) · [Input preset](RTL_GG_Independent.set) · [Portfolio comparison](PORTFOLIOS.md)
 
 ## First manual run

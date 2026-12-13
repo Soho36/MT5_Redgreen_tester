@@ -1,5 +1,7 @@
 # Project status
 
+**[RTL 0.1R + GG 1R on NT8](../nt8/README.md), December 14, 2026.** The single simulation strategy trades one contract per signal and keeps each leg's stop and close threshold separate. It compiled against NT8 8.1.9.0. Offline replay matched all 40,558 native MT5 trades and both fee-adjusted equity drawdowns. The next check is order handling on the NT8 simulator, especially during overlap and re-entry.
+
 **[GG breakeven at an RTL exit](baseline/rtl-gg-continuation/LINKED_BE.md), December 14, 2026.** The tester now offers `GGBeOnRTLProfit`, off by default. With RTL 0.1R and GG 1R, the linked stop reduced recent net profit by $7,873.46 and maximum equity drawdown by $590.32. Net/DD fell from 8.52 to 8.07. In 2016–19 it lost $266.08 after fees. Both periods also trailed the original with an extra tick per round trip.
 
 **[Manual RTL 0.1R + GG 1R tester](baseline/rtl-gg-continuation/MT5.md), December 13, 2026.** The installed `CodexResearch\RTL_GG_Independent` EA runs the two legs independently on M30 in one netting Strategy Tester account. Native runs matched all 40,558 trades across the two periods. At $0.51 per side, the recent run earned $59,628.04 with $7,002.39 maximum equity drawdown. RTL 1R + GG 1R earned $62,582.24 with $11,986.30. Manual runs of that pair and of each single strategy matched the replay to the cent. The EA prints the fee-adjusted figures in the Journal, and the MT5 report shows figures before fees.

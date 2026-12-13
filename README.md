@@ -4,7 +4,7 @@
 what's open, and an index of every study, on one page.
 **[docs/JOURNAL.md](docs/JOURNAL.md)** is the short day-by-day log of what we did and found.
 
-MT5 expert advisors and Python research tools for bar-only entry experiments.
+MT5 expert advisors, NinjaTrader 8 strategies and Python research tools for bar-only entry experiments.
 Run the commands below from this project root. The existing `venv/` stays here.
 
 ## Where things live
@@ -14,12 +14,13 @@ Run the commands below from this project root. The existing `venv/` stays here.
 | `mt5/experts/` | Current MT5 sources, including the base, runband, and feature EAs |
 | `mt5/experts/shorts/`, `mt5/experts/window_rr/` | Specialized variants |
 | `mt5/archive/` | Older strategies, preserving the user's archived files |
+| [`nt8/`](nt8/README.md) | RTL 0.1R + GG 1R in one NT8 simulation strategy, setup and verification |
 | `python/` | Analysis and verification command-line scripts |
 | `docs/` | Research questions, protocols, findings, and diagrams |
 | `data/legacy/` | Historical CSVs with potentially different settings |
 | `Reports/` | Generated runs, INIs, compiler logs, CSVs, HTML reports; gitignored |
 
-The `.cs` files contain **MQL5**, not C#. Their names are retained to preserve
+The legacy `.cs` files under `mt5/` contain **MQL5**. Their names are retained to preserve
 history. Compile a copied `.mq5` file with MetaEditor, or use the optional
 `SnapshotBars` input in the runband EA for research exports. Installed terminal
 copies are separate from these project sources.

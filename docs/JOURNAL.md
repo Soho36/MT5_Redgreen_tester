@@ -1810,3 +1810,14 @@ Recorded the split-exit tests at the user's $0.51 per side per contract. In 2020
 - Linked net/DD fell from 8.52 to 8.07 since 2020 and from 0.41 to −0.04 in
   2016–19. MT5 matched the linked replay at both cost levels. The original
   settings remain the default.
+
+## 2026-12-14 | RTL and GG in one NT8 simulation strategy
+
+- Added [RTL_GG_Independent](../nt8/README.md) with one contract per signal,
+  independent stops and completed M30 close exits. The default pair uses
+  RTL 0.1R and GG 1R.
+- The script compiled against the stock NT8 assemblies. Offline tests matched
+  all 25,823 recent and 14,735 earlier MT5 trades and both maximum equity
+  drawdowns. Synthetic tests covered delayed cancellations and cutoff fills.
+- Native NT8 simulation remains the next check. Verify that one leg can
+  exit and re-enter while the other keeps its original stop.
