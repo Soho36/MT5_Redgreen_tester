@@ -18,8 +18,17 @@ LINKED = "Linked GG"
 
 
 def replay(bars, quotes, rule, cutoffs, rtl=None, *, min_profit_points=0.0, lower_on_green=False,
-           lower_red_slots=None, cancel_only=False, blocked_red_slots=(), cancellation_log=None):
+           lower_red_slots=None, cancel_only=False, blocked_red_slots=(), cancellation_log=None,
+           high_tp=False, require_trade_through=False, high_tp_be_ticks=None):
     """Run one leg or a hand-off. Linked GG requires both gains above min_profit_points."""
+    tp_offset = study.TICK if require_trade_through else 0
+    if high_tp and rule not in (RTL, EARLY):
+        raise ValueError("High TP requires an RTL leg")
+    if require_trade_through and not high_tp:
+        raise ValueError("Trade-through requires a high TP")
+    if high_tp_be_ticks is not None and (not high_tp or not isinstance(high_tp_be_ticks, int)
+                                         or high_tp_be_ticks < 0):
+        raise ValueError("High TP protection requires a high TP and a nonnegative tick offset")
     if cancel_only and not lower_on_green:
         raise ValueError("Cancel-only control requires the first-green rule")
     if lower_red_slots is not None and not lower_on_green:
@@ -81,10 +90,17 @@ def replay(bars, quotes, rule, cutoffs, rtl=None, *, min_profit_points=0.0, lowe
                 pending = None
         if position is not None:
             protected = "be_time" in position
-            stop = position["fill"] if protected else position["sl"]
-            hits = np.flatnonzero(quotes[start:q + 1] <= stop)
+            stop = position.get("be_stop", position["fill"]) if protected else position["sl"]
+            path = quotes[start:q + 1]
+            trigger = path <= stop
+            if "tp" in position:
+                trigger |= path >= position["tp"] + tp_offset
+            hits = np.flatnonzero(trigger)
             if hits.size:
-                close(start + hits[0], stop, "breakeven" if protected else "sl")
+                if path[hits[0]] <= stop:
+                    close(start + hits[0], stop, "breakeven" if protected else "sl")
+                else:
+                    close(start + hits[0], position["tp"], "high_tp")
 
         # Opening quote processed. Handle the calendar, then the completed candle.
         if dates[j] != dates[j - 1]:
@@ -99,6 +115,8 @@ def replay(bars, quotes, rule, cutoffs, rtl=None, *, min_profit_points=0.0, lowe
 
         offer = False
         if position is not None:
+            if "tp" in position:
+                continue  # Keep the first qualifying high until an order or session exit.
             fill = position["fill"]
             rr = 0.1 if position["kind"] == EARLY else 1.0
             if closes[j - 1] < fill + rr * (fill - position["sl"]):
@@ -106,6 +124,18 @@ def replay(bars, quotes, rule, cutoffs, rtl=None, *, min_profit_points=0.0, lowe
                 if (rule == LINKED and q in paid and opens[j] - fill > min_profit_points
                         and "be_time" not in position and position["entry_time"] < stamp(q)):
                     position["be_time"] = stamp(q)
+                continue
+            if high_tp:
+                position.update(tp=highs[j - 1], tp_time=stamp(q))
+                if high_tp_be_ticks is not None:
+                    position["be_time"] = position["tp_time"]
+                    position["be_stop"] = fill + high_tp_be_ticks * study.TICK
+                # A marketable sell limit executes at the current quote.
+                if opens[j] >= position["tp"] + tp_offset:
+                    close(q, opens[j], "high_tp")
+                elif "be_stop" in position and opens[j] <= position["be_stop"]:
+                    # The quote may already be below the requested stop at activation.
+                    close(q, opens[j], "breakeven_gap" if opens[j] < position["be_stop"] else "breakeven")
                 continue
             offer = rule == HANDOFF and position["kind"] == EARLY
             close(q, opens[j], "target")
@@ -145,8 +175,12 @@ def replay(bars, quotes, rule, cutoffs, rtl=None, *, min_profit_points=0.0, lowe
     if pending is not None or position is not None:
         raise ValueError("This replay needs a complete final session through flatten")
     columns = ["kind", "submitted", "fill", "sl", "entry_time", "exit_time", "exit_price", "reason"]
-    if rule == LINKED:
+    if rule == LINKED or high_tp_be_ticks is not None:
         columns.append("be_time")
+    if high_tp_be_ticks is not None:
+        columns.append("be_stop")
+    if high_tp:
+        columns.extend(["tp", "tp_time"])
     t = pd.DataFrame(ledger, columns=columns)
     if t.empty:
         return t.assign(session=pd.NaT, gross=0.)
