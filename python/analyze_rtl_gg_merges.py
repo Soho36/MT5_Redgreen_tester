@@ -17,8 +17,15 @@ HANDOFF = "Hand-off"
 LINKED = "Linked GG"
 
 
-def replay(bars, quotes, rule, cutoffs, rtl=None, *, min_profit_points=0.0):
+def replay(bars, quotes, rule, cutoffs, rtl=None, *, min_profit_points=0.0, lower_on_green=False,
+           lower_red_slots=None, cancel_only=False, blocked_red_slots=(), cancellation_log=None):
     """Run one leg or a hand-off. Linked GG requires both gains above min_profit_points."""
+    if cancel_only and not lower_on_green:
+        raise ValueError("Cancel-only control requires the first-green rule")
+    if lower_red_slots is not None and not lower_on_green:
+        raise ValueError("A red-slot filter requires lower_on_green")
+    if lower_on_green and rule not in (RTL, EARLY):
+        raise ValueError("Only ordinary RTL can lower a pending red order")
     if rule not in (RTL, EARLY, GG, GATED, HANDOFF, LINKED):
         raise ValueError(f"Unknown strategy {rule}")
     if not np.isfinite(min_profit_points) or min_profit_points < 0 or (min_profit_points and rule != LINKED):
@@ -116,9 +123,21 @@ def replay(bars, quotes, rule, cutoffs, rtl=None, *, min_profit_points=0.0):
                 pending = None  # Only the actual RTL exit candle can offer a hand-off.
             continue
         kind = GG if offer or rule in (GG, GATED, LINKED) else (RTL if rule == RTL else EARLY)
+        # Only the first green immediately after the unfilled red can lower
+        # the order. A gap to the green high leaves the original stop working.
+        if (lower_on_green and green and pending is not None and j >= 2
+                and closes[j - 2] < opens[j - 2] and opens[j] < high < pending["fill"]
+                and (lower_red_slots is None or minutes[first[j - 2]] // 30 in lower_red_slots)):
+            if cancel_only and cancellation_log is not None:
+                cancellation_log.append((pending["submitted"], stamp(q)))
+            pending = None if cancel_only else dict(kind=kind, submitted=stamp(q), fill=high, sl=low)
+            continue
         if not (green if kind == GG else red):
             continue
         pending = None
+        # New red signals retire the old order before the VWAP test.
+        if kind in (EARLY, RTL) and minutes[first[j - 1]] // 30 in blocked_red_slots:
+            continue
         expires = gate_until[j] if rule == GATED else len(quotes)
         if expires > q and high > opens[j]:
             pending = dict(kind=kind, submitted=stamp(q), fill=high, sl=low)
