@@ -19,6 +19,45 @@ Each entry counts once regardless of size. Commission is $1.02 per contract roun
 
 **In 2016–19**, at $0.51 per side, both at 1R earned $9,203.32 and the original-stop split earned $2,921.82. The breakeven split lost $3,013.04 and both at 0.1R lost $3,781.88. These historical comparisons use the same one-minute OHLC fill model.
 
+## Sizing the runner before entry
+
+December 17, 2026. The EA measures the distance from the planned buy stop to the signal low before placing each order. Two MNQ contracts risk $4 per point. If that gross loss exceeds the session allowance, only the 0.1R contract enters. Equality allows both. The 1R runner keeps the signal-low stop. A single-contract exit frees the next eligible signal to trade.
+
+The [project's $50,000 Legacy model](../propfirm-legacy-mae/RESULTS.md) starts at $750. Once start-of-day profit reaches $2,600, the allowance becomes 30% of that profit rounded down to a $0.50 tick. The balance includes $0.51 per side and all retained trading profits. This test models position sizing only, with no payouts, account replacements or additional slippage.
+
+| Native MT5 run, January 2020 through December 4, 2026 | Entries | One contract | Net | Max realized drawdown | Net / drawdown | Worst position after fees |
+|---|---:|---:|---:|---:|---:|---:|
+| Always split | 10,764 | 0 | $47,990.94 | $10,665.36 | 4.50 | −$789.04 |
+| 30% with retained profits | 10,764 | 0 | $47,990.94 | $10,665.36 | 4.50 | −$789.04 |
+| Fixed $750 allowance | 10,772 | 19 | $48,348.00 | $10,665.36 | 4.53 | −$749.04 |
+| Fixed $450 allowance ($25,000 account) | 10,947 | 443 | $50,701.48 | $9,681.55 | 5.24 | −$452.04 |
+
+With the 200-point signal cap, only stops wider than 187.5 points and at most 200 points can exceed $750. All 19 such control trades had a start-of-day allowance of at least $1,933.50 when carrying profits. The largest two-contract risk was $798. With a fixed $750 allowance, removing the 19 runners cost $339.12 net. Eight additional entries earned $696.18, bringing the improvement to $357.06.
+
+**Fresh start sensitivity.** Starting with zero retained profit on November 2, 2026 gave 139 entries through December 4. On November 5 and 16, planned two-contract risks of $776 and $784 exceeded the $750 allowance. Both runners would have stopped out. Net rose from $1,434.94 to $2,216.98 over these dates. The two trades account for the full $782.04 difference.
+
+### Fixed $450 per $25,000 account
+
+The assumed $450 allowance permits two MNQ contracts through a 112.5-point stop. Above 112.5 points and through the 200-point signal cap, only the 0.1R leg enters. This happened on 443 of 10,947 entries (4.05%). Both trades at exactly 112.5 points took two contracts. One hit the original stop for a $450 gross loss and $452.04 after commission.
+
+| Year | Always split, net | Fixed $750, net | Fixed $450, net | Single entries at $450 |
+|---|---:|---:|---:|---:|
+| 2020 | $8,620.16 | $8,479.14 | $10,060.80 | 41 |
+| 2021 | −$275.06 | −$27.58 | −$521.60 | 18 |
+| 2022 | $7,345.98 | $6,894.48 | $6,272.06 | 56 |
+| 2023 | $4,901.94 | $4,901.94 | $4,963.42 | 15 |
+| 2024 | $11,982.80 | $11,887.78 | $11,551.18 | 42 |
+| 2025 | $8,644.52 | $9,555.04 | $6,831.62 | 106 |
+| 2026 through Dec 4 | $6,770.60 | $6,657.20 | $11,544.00 | 165 |
+
+Relative to always splitting, the $450 rule earned $2,062.86 less through 2025 and $4,773.40 more in 2026 through December 4. Over the whole sample, net fell by $3,814.50 on the 10,750 shared entries. Earlier exits allowed 197 additional entries worth $6,649.48 and displaced 14 entries worth $124.44, for a net gain of $2,710.54. Maximum realized drawdown fell by $983.81.
+
+Three accounts copying identical fills and sizes would have $152,104.44 combined net and $29,044.65 combined maximum realized drawdown. Their losses occur together. The test continues trading through drawdowns and excludes account liquidation, resets and payouts.
+
+### Reproducing the sizing runs
+
+Use `EnableSecondLeg=true`, `FirstExitR=0.1`, `RunnerExitR=1.0`, `MoveRunnerToBreakeven=false`, `FeePerSide=0.51` and `MaxSignalPoints=200`. For the $25,000 run select `RunnerSizing=FIXED_450`. For the $50,000 runs select `FIXED_750` or `LEGACY_30_PERCENT`. The default split uses `ALWAYS_BOTH`. The fee input calculates the start-of-day allowance. The MT5 report shows profit before the external fee adjustment. The [verification script](../../../python/analyze_rtl_split_mae.py) uses the native deal exports in `Reports/rtl_split_mae_20261217/` and its `25k/` subfolder to check position sizes against the red candles and reconstruct the balances.
+
 ## Why the December 4 end date gave a different 0.1R result
 
 MT5 excludes the selected end date. To include the December 4 session as in the main table, set **From 2020.01.01** and **To 2026.12.05**. The December 12 check reproduced the manual one-contract 0.1R report with **To 2026.12.04**. Both reports used 81,829 bars and 9,779,941 ticks, and both showed $3,110.50 maximum balance drawdown before fees.

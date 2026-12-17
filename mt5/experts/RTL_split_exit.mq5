@@ -9,13 +9,24 @@ input double FirstExitR = 0.1;
 input bool EnableSecondLeg = true;
 input double RunnerExitR = 1.0;
 input bool MoveRunnerToBreakeven = false; // After first exit, protect the runner at its entry price
+enum RunnerSizingMode
+{
+   ALWAYS_BOTH,       // Always include the enabled runner
+   LEGACY_30_PERCENT, // $750 below $2600 start-of-day profit, then 30% of profit
+   FIXED_750,         // Hold the allowance at $750
+   FIXED_450          // Hold the allowance at $450
+};
+input RunnerSizingMode RunnerSizing = ALWAYS_BOTH;
+input double FeePerSide = 0.51; // USD per contract for the start-of-day profit calculation
 input double MaxSignalPoints = 200.0; // Price units (200.0 NQ points), zero disables cap
 input string DealExport = ""; // Optional TSV filename in Common/Files
 
 CTrade trade;
 datetime lastBar, previousDate, flattenedDate;
 ulong pending;
-double entryVolume;
+bool orderHasRunner;
+long retainedCents;
+double allowanceUSD;
 double initialStopAfterPartial;
 bool failed;
 
@@ -58,13 +69,36 @@ int Cutoff(datetime bar)
    return 23*60+30;
 }
 
+// Apply the research commission once to each side, even on a partial close.
+bool UpdateAllowance(datetime day)
+{
+   if(!EnableSecondLeg || RunnerSizing!=LEGACY_30_PERCENT || !previousDate) return true;
+   if(!HistorySelect(previousDate,day-1))
+   {
+      Fail("Could not read the previous session's fills.");
+      return false;
+   }
+   for(int i=0;i<HistoryDealsTotal();i++)
+   {
+      ulong ticket=HistoryDealGetTicket(i);
+      if(HistoryDealGetString(ticket,DEAL_SYMBOL)!=_Symbol) continue;
+      long side=HistoryDealGetInteger(ticket,DEAL_TYPE);
+      if(side!=DEAL_TYPE_BUY && side!=DEAL_TYPE_SELL) continue;
+      double profit=HistoryDealGetDouble(ticket,DEAL_PROFIT);
+      double fee=HistoryDealGetDouble(ticket,DEAL_VOLUME)*FeePerSide;
+      retainedCents+=(long)MathRound(100*(profit-fee));
+   }
+   allowanceUSD=retainedCents<260000 ? 750.0 : (retainedCents*30/5000)*0.50;
+   return true;
+}
+
 void ManagePosition(double previousClose)
 {
    double entry=PositionGetDouble(POSITION_PRICE_OPEN);
    double stop=PositionGetDouble(POSITION_SL);
    double volume=PositionGetDouble(POSITION_VOLUME);
-   bool both=EnableSecondLeg && MathAbs(volume-entryVolume)<1e-8;
-   double initialStop=(EnableSecondLeg && !both) ? initialStopAfterPartial : stop;
+   bool both=orderHasRunner && MathAbs(volume-2*LotsPerLeg)<1e-8;
+   double initialStop=(orderHasRunner && !both) ? initialStopAfterPartial : stop;
    if(PositionGetInteger(POSITION_TYPE)!=POSITION_TYPE_BUY || initialStop<=0 || initialStop>=entry ||
       stop<=0 || stop>entry ||
       (!both && MathAbs(volume-LotsPerLeg)>1e-8))
@@ -73,7 +107,7 @@ void ManagePosition(double previousClose)
       return;
    }
    double risk=entry-initialStop;
-   double finalExitR=EnableSecondLeg ? RunnerExitR : FirstExitR;
+   double finalExitR=orderHasRunner ? RunnerExitR : FirstExitR;
    if(previousClose>=entry+finalExitR*risk)
       Completed(trade.PositionClose(_Symbol));
    else if(both && previousClose>=entry+FirstExitR*risk)
@@ -103,7 +137,11 @@ int OnInit()
       return INIT_FAILED;
    }
    double step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
-   entryVolume=EnableSecondLeg ? 2*LotsPerLeg : LotsPerLeg;
+   allowanceUSD=RunnerSizing==FIXED_450 ? 450.0 : 750.0;
+   double entryVolume=EnableSecondLeg ? 2*LotsPerLeg : LotsPerLeg;
+   if(EnableSecondLeg && RunnerSizing!=ALWAYS_BOTH &&
+      (AccountInfoString(ACCOUNT_CURRENCY)!="USD" || !MathIsValidNumber(FeePerSide) || FeePerSide<0))
+      return INIT_PARAMETERS_INCORRECT;
    if(!MathIsValidNumber(FirstExitR) || FirstExitR<=0 ||
       (EnableSecondLeg && (!MathIsValidNumber(RunnerExitR) || RunnerExitR<FirstExitR)) ||
       !MathIsValidNumber(MaxSignalPoints) || MaxSignalPoints<0 ||
@@ -123,6 +161,7 @@ void OnTick()
    lastBar=bar;
    datetime day=bar-bar%86400;
    int minute=(int)((bar-day)/60);
+   if(previousDate!=day && !UpdateAllowance(day)) return;
    if(previousDate && previousDate!=day && previousDate!=flattenedDate && !Flatten()) return;
    previousDate=day;
    if(minute>=Cutoff(bar))
@@ -145,7 +184,19 @@ void OnTick()
    }
    if(prev[0].close>=prev[0].open || !CancelPending()) return;
    if(prev[0].high<=SymbolInfoDouble(_Symbol,SYMBOL_BID)) return;
-   bool sent=trade.BuyStop(entryVolume,prev[0].high,_Symbol,prev[0].low);
+   orderHasRunner=EnableSecondLeg;
+   if(EnableSecondLeg && RunnerSizing!=ALWAYS_BOTH)
+   {
+      double pnlAtStop;
+      if(!OrderCalcProfit(ORDER_TYPE_BUY,_Symbol,2*LotsPerLeg,prev[0].high,prev[0].low,pnlAtStop))
+      {
+         Fail("Cannot calculate the two-leg risk at the signal low.");
+         return;
+      }
+      orderHasRunner=(-pnlAtStop<=allowanceUSD);
+   }
+   double volume=orderHasRunner ? 2*LotsPerLeg : LotsPerLeg;
+   bool sent=trade.BuyStop(volume,prev[0].high,_Symbol,prev[0].low);
    if(trade.ResultRetcode()==TRADE_RETCODE_INVALID_PRICE) return;
    if(Completed(sent)) pending=trade.ResultOrder();
 }
