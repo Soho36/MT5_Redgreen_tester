@@ -42,9 +42,10 @@ def check_leg(trades, name, period):
     print(f"{period} {name} matched {len(actual):,} trades including exits and initial stops")
 
 
-def check_report(tag, trades, expected_dd):
+def check_report(tag, trades, expected_dd, *, path=None):
     """Check all fills against the report and reconcile P&L each time the account is flat."""
-    path = RUN / f"{PREFIX}{tag}.htm"
+    if path is None:
+        path = RUN / f"{PREFIX}{tag}.htm"
     with path.open(encoding="utf-16") as report:
         header = report.read(44000)
         match = re.search(r"OnTester result:</td>\s*<td[^>]*><b>([^<]+)", header)

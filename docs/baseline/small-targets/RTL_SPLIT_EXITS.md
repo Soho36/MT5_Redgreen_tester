@@ -38,6 +38,8 @@ With the 200-point signal cap, only stops wider than 187.5 points and at most 20
 
 ### Fixed $450 per $25,000 account
 
+The [independent RTL test](../rtl-gg-continuation/RTL_INDEPENDENT.md) lets a free leg enter again while the other stays open. Under the same $450 allowance, this raised net from $50,701.48 to $56,676.06. Maximum realized drawdown rose from $9,681.55 to $9,711.69.
+
 The assumed $450 allowance permits two MNQ contracts through a 112.5-point stop. Above 112.5 points and through the 200-point signal cap, only the 0.1R leg enters. This happened on 443 of 10,947 entries (4.05%). Both trades at exactly 112.5 points took two contracts. One hit the original stop for a $450 gross loss and $452.04 after commission.
 
 | Year | Always split, net | Fixed $750, net | Fixed $450, net | Single entries at $450 |

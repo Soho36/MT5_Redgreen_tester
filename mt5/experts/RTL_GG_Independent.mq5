@@ -1,10 +1,10 @@
-// Independent red-high and green-high breakouts, one position per strategy.
+// Independent breakouts, one position per strategy. The second can also trade red highs.
 // Historical MT5 Strategy Tester only. A netted position has one shared SL,
 // so each leg has its own quantity-specific closing sell stop instead.
 #property strict
-#property version "1.20"
+#property version "1.30"
 #property description "M30 netting tester. Independent entries with optional linked GG protection."
-#property description "Targets use completed closes. Orange line = RTL, blue = GG."
+#property description "Targets use completed closes. Orange = RTL, blue = GG or second RTL."
 #include <Trade/Trade.mqh>
 #include "early_closes.mqh"
 
@@ -13,7 +13,9 @@ input bool   EnableRTL = true;
 input double RTLLots = 1.0;           // RTL contracts
 input double RTLExitR = 0.1;          // RTL close threshold in R
 input double RTLBeTriggerR = 0.0;     // RTL move stop to entry at M30 close in R (0 = off)
-input group "GG  |  green candle breakout"
+input group "Second leg  |  GG by default"
+input bool SecondLegUsesRed = false;  // Trade red highs on the second leg too
+input double SharedRiskUSD = 0.0;     // Two RTL legs: gross USD risk to both stops (0 = unlimited)
 input bool   EnableGG = true;
 input double GGLots = 1.0;            // GG contracts
 input double GGExitR = 1.0;           // GG close threshold in R
@@ -46,7 +48,7 @@ bool failed,visual;
 
 bool Fail(string message)
 {
-   if(!failed) Print("RTL + GG test stopped. ",message);
+   if(!failed) Print("Independent legs test stopped. ",message);
    failed=true;
    TesterStop();
    return false;
@@ -95,8 +97,15 @@ int OnInit()
    if((!EnableRTL && !EnableGG) || !MathIsValidNumber(MaxSignalPoints) || MaxSignalPoints<0 ||
       !MathIsValidNumber(FeePerSide) || FeePerSide<0 ||
       !Configure(rtl,"RTL",false,EnableRTL,RTLLots,RTLExitR,RTLBeTriggerR) ||
-      !Configure(gg,"GG",true,EnableGG,GGLots,GGExitR,GGBeTriggerR))
+      !Configure(gg,SecondLegUsesRed ? "RTL2" : "GG",!SecondLegUsesRed,EnableGG,GGLots,GGExitR,GGBeTriggerR))
       return INIT_PARAMETERS_INCORRECT;
+   if(!MathIsValidNumber(SharedRiskUSD) || SharedRiskUSD<0 ||
+      (SharedRiskUSD>0 && (!SecondLegUsesRed || AccountInfoString(ACCOUNT_CURRENCY)!="USD")))
+   {
+      Print("Shared risk requires two red signals and a USD tester account.");
+      return INIT_PARAMETERS_INCORRECT;
+   }
+   if(SecondLegUsesRed && GGBeOnRTLProfit) return INIT_PARAMETERS_INCORRECT;
    if(GGBeOnRTLProfit && (!EnableRTL || !EnableGG || GGBeTriggerR!=0))
    {
       Print("Linked GG breakeven needs both legs enabled and the independent GG trigger set to zero.");
@@ -266,6 +275,13 @@ bool ManageOpen(Leg &leg,double close,double bid)
    return MoveToEntry(leg);
 }
 
+double ReservedRisk(const Leg &leg)
+{
+   if(leg.stop && !leg.atBE) return (leg.entry-leg.low)*leg.lots*dollarsPerPoint;
+   if(leg.pending) return (leg.high-leg.low)*leg.lots*dollarsPerPoint;
+   return 0;
+}
+
 bool Decide(Leg &leg,const MqlRates &prev,bool eligible,double bid)
 {
    leg.paidTarget=false; // Only a sale in this decision can trigger the other leg.
@@ -278,6 +294,11 @@ bool Decide(Leg &leg,const MqlRates &prev,bool eligible,double bid)
    if(!signal) return true; // Opposite colour or doji keeps the order alive.
    if(!Cancel(leg)) return false;
    if(prev.high<=bid) return true;
+   if(SharedRiskUSD>0)
+   {
+      double risk=(prev.high-prev.low)*leg.lots*dollarsPerPoint;
+      if(ReservedRisk(rtl)+ReservedRisk(gg)+risk>SharedRiskUSD) return true;
+   }
    if(!Sent(trade.BuyStop(leg.lots,prev.high,_Symbol,0,0,ORDER_TIME_GTC,0,leg.name+" entry"),
             leg.name+" entry")) return false;
    leg.pending=trade.ResultOrder();
@@ -300,6 +321,17 @@ bool NewBar(datetime bar,double bid,ulong priorGGStop)
    if(CopyRates(_Symbol,PERIOD_M30,1,1,prev)!=1) return true;
    double width=prev[0].high-prev[0].low;
    bool eligible=minute>=60 && width>=_Point && (MaxSignalPoints==0 || width<=MaxSignalPoints);
+   if(SharedRiskUSD>0)
+   {
+      // Settle exits before sizing. A target exit consumes this bar for that leg.
+      bool firstFree=!rtl.stop,secondFree=!gg.stop;
+      if(!firstFree && !ManageOpen(rtl,prev[0].close,bid)) return false;
+      if(!secondFree && !ManageOpen(gg,prev[0].close,bid)) return false;
+      // Both red signals replace old reservations. Give the first leg priority.
+      if(prev[0].close<prev[0].open && (!Cancel(rtl) || !Cancel(gg))) return false;
+      if(firstFree && !Decide(rtl,prev[0],eligible,bid)) return false;
+      return !secondFree || Decide(gg,prev[0],eligible,bid);
+   }
    if(!Decide(rtl,prev[0],eligible,bid) || !Decide(gg,prev[0],eligible,bid)) return false;
    // A resting stop or GG's own target wins. A new GG fill on this quote
    // has no prior protective ticket and cannot inherit the RTL exit.
@@ -368,7 +400,7 @@ void OnTick()
          TargetLine(rtl,clrDarkOrange);
          TargetLine(gg,clrDeepSkyBlue);
       }
-      Comment("RTL + GG    M30    |    estimated net ",DoubleToString(net,2),
+      Comment("RTL + ",gg.name,"    M30    |    estimated net ",DoubleToString(net,2),
               "    |    DD ",DoubleToString(peak-net,2),"    |    max DD ",DoubleToString(maxDD,2),
               "\n",Status(rtl,tick.bid),"\n",Status(gg,tick.bid));
    }
@@ -387,8 +419,8 @@ double OnTester()
    if(GGBeOnRTLProfit || (rtl.enabled && rtl.beR>0) || (gg.enabled && gg.beR>0))
       PrintFormat("BE moves / stop fills / immediate exits | RTL %d / %d / %d | GG %d / %d / %d",
                   rtl.beMoves,rtl.beHits,rtl.beGaps,gg.beMoves,gg.beHits,gg.beGaps);
-   PrintFormat("RTL %d closed, gross %.2f | GG %d closed, gross %.2f | total gross %.2f",
-               rtl.closed,rtl.gross,gg.closed,gg.gross,rtl.gross+gg.gross);
+   PrintFormat("RTL %d closed, gross %.2f | %s %d closed, gross %.2f | total gross %.2f",
+               rtl.closed,rtl.gross,gg.name,gg.closed,gg.gross,rtl.gross+gg.gross);
    PrintFormat("At %.2f per side | estimated net %.2f | max equity DD %.2f | net/DD %.4f",
                FeePerSide,net,maxDD,ratio);
    return ratio;
@@ -401,6 +433,6 @@ void OnDeinit(const int reason)
    {
       Comment("");
       ObjectDelete(0,"RTL close threshold");
-      ObjectDelete(0,"GG close threshold");
+      ObjectDelete(0,gg.name+" close threshold");
    }
 }

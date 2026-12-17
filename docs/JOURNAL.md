@@ -1827,3 +1827,7 @@ Recorded the split-exit tests at the user's $0.51 per side per contract. In 2020
 The 30% MAE sizing rule allowed both contracts on all 10,764 entries with profits retained since 2020. A fixed $750 allowance dropped 19 runners and added eight entries, raising net by $357.06 with the same $10,665.36 realized drawdown. Starting fresh on November 2 dropped two runners and improved net by $782.04 through December 4. [Native results and tester settings](baseline/small-targets/RTL_SPLIT_EXITS.md#sizing-the-runner-before-entry)
 
 The $25,000 run used a fixed $450 gross allowance. It entered one MNQ on 443 signals and two on 10,504. Net reached $50,701.48 with $9,681.55 maximum realized drawdown per account. The advantage over always splitting came in 2026, after trailing by $2,062.86 through 2025. [Yearly breakdown](baseline/small-targets/RTL_SPLIT_EXITS.md#fixed-450-per-25000-account)
+
+## 2026-12-17 | Independent RTL re-entry on one or two accounts
+
+With one shared $450 allowance, the fast leg entered 3,248 times while a 1R runner was open. Independent entries earned $56,676.06 after fees with $9,806.47 maximum equity drawdown. The original split earned $50,701.48 with $9,775.53 equity drawdown. Separate $450 allowances earned $377.18 more than the independent shared account and took up to $798 combined stop risk. [MT5 checks, examples and preset](baseline/rtl-gg-continuation/RTL_INDEPENDENT.md)

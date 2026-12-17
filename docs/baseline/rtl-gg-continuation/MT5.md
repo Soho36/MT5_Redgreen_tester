@@ -40,6 +40,8 @@ position open. A qualifying M30 close leads to a sale at the next bar's first bi
 | Input | Default | Effect |
 |---|---:|---|
 | `EnableRTL`, `EnableGG` | Both true | Switch either strategy off for an isolated control. At least one must remain enabled. |
+| `SecondLegUsesRed` | false | Set true to run [two independent RTL legs](RTL_INDEPENDENT.md). The GG inputs then control the second RTL leg. Leave the linked GG stop off. |
+| `SharedRiskUSD` | 0 | With two red signals and a USD account, cap combined entry-to-stop risk including pending orders. Zero disables the limit. [Load the $450 preset](RTL_Independent_450.set). |
 | `RTLLots`, `GGLots` | 1 each | Independent sizes. The maximum exposure is the sum of enabled sizes. |
 | `RTLExitR`, `GGExitR` | 0.1, 1.0 | A close must reach fill + R multiple × (fill − signal low). Set both to 1.0 to compare the two 1R strategies. |
 | `RTLBeTriggerR`, `GGBeTriggerR` | 0, 0 | Zero leaves the original stop in place. A positive trigger must be below that leg's exit threshold. At a qualifying M30 close, move only its stop to its own fill. [Examples and results](BREAKEVEN.md) |
