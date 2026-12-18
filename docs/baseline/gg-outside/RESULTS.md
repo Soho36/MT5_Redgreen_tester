@@ -1,5 +1,7 @@
 # GG full-range outside-bar screen
 
+[December follow-up with the current GG settings and a strict one-candle comparison](ENGULFING.md)
+
 2026-10-20. Exploratory MT5 screen of the user's green outside-bar examples. The trading rule is the existing no-cap GG long strategy; only signal eligibility changes. No parameter or filter is adopted.
 
 ## Definition fixed before the runs
